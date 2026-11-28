@@ -23,6 +23,7 @@ async function call(method, path, body) {
   try { payload = await res.json() } catch { /* empty body */ }
   if (!res.ok) {
     if (res.status === 401 && token) await supabase.auth.signOut() // expired or invalid login: go back to the sign-in screen
+    if (res.status === 402 && payload?.code === 'PAYWALL') window.dispatchEvent(new Event('sm:paywall')) // trial / subscription ended: show the paywall
     const err = new Error(payload?.error || `Request failed (${res.status})`)
     if (payload?.code) err.code = payload.code
     throw err
@@ -143,3 +144,16 @@ async function publicCall(method, path, body) {
 }
 export const reportInfo = (code) => publicCall('GET', `/report/${encodeURIComponent(code)}`)
 export const sendReport = (code, data) => publicCall('POST', `/report/${encodeURIComponent(code)}`, data)
+
+// ----- subscription (30-day trial, then UPI payment + access code) -----
+export const billingStatus = () => call('GET', '/billing/status')
+// kind 'app' = the StayManager plan (plan = days), kind 'addon' = AI Call Service (plan = 'basic' | 'intermediate' | 'pro')
+export const submitPayment = (plan, utr, kind = 'app') =>
+  call('POST', '/billing/claim', kind === 'addon' ? { kind: 'addon', addon_plan: plan, utr } : { plan_days: plan, utr })
+export const redeemCode = (code) => call('POST', '/billing/redeem', { code })
+// admin only (the server checks ADMIN_EMAILS)
+export const adminClaims = () => call('GET', '/billing/admin/claims')
+export const adminApprove = (claim_id) => call('POST', '/billing/admin/approve', { claim_id })
+export const adminReject = (claim_id) => call('POST', '/billing/admin/reject', { claim_id })
+export const adminMakeCode = (email, plan, kind = 'app') =>
+  call('POST', '/billing/admin/code', kind === 'addon' ? { email, kind: 'addon', addon_plan: plan } : { email, plan_days: plan })

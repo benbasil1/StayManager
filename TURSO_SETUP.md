@@ -96,3 +96,32 @@ Signed-in phones stay signed in after a reset until their 30-day login expires.
 - Set `AUTH_SECRET` to a long random value and keep it private.
 - Files changed in this release are in the zip: nothing to migrate. Indexes and the "one tenant per bed" rule are created automatically on first load.
 - Known limits: no push alerts when the app is fully closed.
+
+## 7. Subscription: 30-day free trial, then pay by UPI + access code
+Tables (`subscriptions`, `payment_claims`, `access_codes`, ...) are created automatically on first use. Add these in
+Cloudflare > Pages > Settings > Variables and Secrets, then redeploy:
+
+| Name | Value |
+|---|---|
+| `UPI_ID` | your UPI id that receives the money, e.g. `yourname@okhdfcbank` (required) |
+| `UPI_NAME` | name shown in GPay, e.g. `StayManager` |
+| `ADMIN_EMAILS` | your own login email (comma separate for more). Shows the **Payments** screen, never blocked |
+| `ADMIN_WHATSAPP` | your WhatsApp number with country code, e.g. `919876543210` |
+| `PLANS_JSON` | optional app plans, default `{"30":699}` = ₹699 per month (days: rupees). Add more, e.g. `{"30":699,"365":6999}` |
+
+How it works
+1. Every owner gets 30 days from sign-up. Accounts that already exist get 30 days from the day you deploy this.
+2. When time is up the paywall opens and the server refuses data requests (HTTP 402), so it cannot be bypassed in the browser.
+3. Owner taps the pay button (opens GPay with the amount filled in) or scans the QR, then enters the 12-digit UPI transaction ID.
+4. You open the app (signed in with an `ADMIN_EMAILS` account) > the **Payments** pill (or `/#/admin`). Check the amount and
+   transaction ID in your UPI app, tap **Approve**, copy the code and send it to the owner.
+5. The owner enters the code. It works once, only on their account. Renewing early adds days on top of what is left.
+6. Attenders (staff) keep working while the owner they work for has access.
+Within 7 days of the end, owners see a "Renew" pill. Demo mode has no subscription.
+
+### Optional add-on: AI Call Service
+Owners can add it from Settings > Subscription (three monthly plans, prices include 18% GST):
+Basic ₹1,770 (28 min), Intermediate ₹2,950 (75 min), Pro ₹3,540 (150 min). It is paid the same way (UPI, transaction ID, code).
+Approving a payment only records that it is paid and starts a 30-day period. **You** then set up that owner's phone number and
+voice agent. Settings shows the owner their minutes used in the last 30 days (from the `calls` table) and the extra-minute rate.
+The add-on never blocks the app; it only shows status. To change plan prices or minutes edit `ADDON_PLANS` in `server/billing.js`.

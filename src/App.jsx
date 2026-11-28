@@ -10,6 +10,7 @@ import Dashboard from './components/Dashboard'
 import Rooms from './components/Rooms'
 import Inbox from './components/Inbox'
 import Toasts from './components/Toasts'
+import BillingGate from './components/BillingGate'
 import WhatsAppPrompts from './components/WhatsAppPrompts'
 import { useInboxAlerts } from './lib/notify'
 
@@ -185,9 +186,11 @@ function RoleGate({ auth }) {
   if (!role) return <Loading />
   if (role === 'staff') return <Suspense fallback={<Loading />}><StaffApp auth={auth} /></Suspense>
   return (
-    <DataProvider>
-      <Shell auth={auth} />
-    </DataProvider>
+    <BillingGate auth={auth}>
+      <DataProvider>
+        <Shell auth={auth} />
+      </DataProvider>
+    </BillingGate>
   )
 }
 

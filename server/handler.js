@@ -7,6 +7,7 @@
 import { HttpError } from './errors.js'
 import { assistantRoute } from './assistant.js'
 import { authRoute, getUser as verifyLogin, createLogin, findLogin, loginExists, setLoginPassword, deleteLogin } from './auth.js'
+import { billingRoute, requirePaid } from './billing.js'
 import { inviteRoute, sendStaffInvite, listPendingInvites, invitePropertyId, deleteInvite } from './invites.js'
 
 const CORS = {
@@ -1033,6 +1034,9 @@ export async function handle({ request, db, env = {}, getUser }) {
       return out instanceof Response ? out : json(out)
     }
     const user = await getUser(request, env)
+    // subscription: billing screens are always reachable; everything else needs a live trial or subscription (server-side, cannot be skipped)
+    if (segments[0] === 'billing') return json(await billingRoute({ request, db, env, user, segments, body }))
+    if (segments[0] !== 'role') await requirePaid(db, env, user)
     if (segments[0] === 'assistant' && request.method === 'POST') return json(await assistantRoute({ env, body }))
     const out = await route({ request, db, user, segments, url, body, env })
     return out instanceof Response ? out : json(out)

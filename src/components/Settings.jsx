@@ -8,6 +8,7 @@ import { useData } from '../lib/store'
 import { alertsPref, browserAlertsSupported, setAlertsPref } from '../lib/notify'
 import Icon from './Icon'
 import { SectionHead } from './InfoTip'
+import SubscriptionCard from './SubscriptionCard'
 
 // Button that locks for a while after it is used, with the countdown shown inside it.
 // The unlock time is kept in localStorage, so refreshing the page does not bypass it.
@@ -493,6 +494,8 @@ export default function Settings({ auth }) {
         </div>
         <button className="btn ghost" onClick={auth.signOut}><Icon name="switch" size={18} /> Switch account</button>
       </section>
+
+      <SubscriptionCard />
 
       <section className="card set-card">
         <MyPgs />

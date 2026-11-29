@@ -13,10 +13,12 @@ import Toasts from './components/Toasts'
 import BillingGate from './components/BillingGate'
 import WhatsAppPrompts from './components/WhatsAppPrompts'
 import { useInboxAlerts } from './lib/notify'
+import { useBillingStatus } from './lib/useBillingStatus'
 
 // Screens that are not needed on first open load only when used (smaller first download = faster start on phones)
 const Assistant = lazy(() => import('./components/Assistant'))
 const Settings = lazy(() => import('./components/Settings'))
+const Premium = lazy(() => import('./components/Premium'))
 const StaffApp = lazy(() => import('./components/StaffApp'))
 const ReportPage = lazy(() => import('./components/ReportPage'))
 const ResetPassword = lazy(() => import('./components/ResetPassword'))
@@ -31,9 +33,12 @@ const TABS = [
   { id: 'assistant', label: 'Assistant', icon: 'bot' },
 ]
 
+// Shown only to owners who are not on a paid plan; it disappears the moment Premium is active (like Spotify's Premium tab)
+const PREMIUM_TAB = { id: 'premium', label: 'Premium', icon: 'crown' }
+
 const readHash = () => {
   const h = window.location.hash.replace('#/', '')
-  return h === 'settings' || TABS.some((t) => t.id === h) ? h : 'dashboard'
+  return h === 'settings' || h === 'premium' || TABS.some((t) => t.id === h) ? h : 'dashboard'
 }
 
 function Shell({ auth }) {
@@ -43,12 +48,23 @@ function Shell({ auth }) {
   const [complaintFilter, setComplaintFilter] = useState('all')
   const [newPg, setNewPg] = useState('')
   const { toasts, dismiss, unread } = useInboxAlerts(data, tab === 'inbox')
+  const { st: billing, reload: reloadBilling } = useBillingStatus()
+  const showPremium = !!billing && !billing.is_admin && !billing.premium_active
+  const navTabs = showPremium ? [...TABS, PREMIUM_TAB] : TABS
 
   useEffect(() => {
     const onHash = () => setTab(readHash())
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
+
+  // Premium got activated while the tab was open: remove the tab and leave its page
+  useEffect(() => {
+    if (billing && !showPremium && tab === 'premium') {
+      window.location.hash = '#/dashboard'
+      setTab('dashboard')
+    }
+  }, [billing, showPremium, tab])
 
   const go = (id) => {
     window.location.hash = '#/' + id
@@ -108,8 +124,8 @@ function Shell({ auth }) {
       <aside className="sidebar">
         <div className="brand"><span className="brand-logo"><Icon name="bed" size={22} /></span> StayManager</div>
         <nav>
-          {TABS.map((t) => (
-            <button key={t.id} className={'side-link' + (tab === t.id ? ' active' : '')} onClick={() => onNav(t.id)}>
+          {navTabs.map((t) => (
+            <button key={t.id} data-premium={t.id === 'premium' ? '' : undefined} className={'side-link' + (tab === t.id ? ' active' : '')} onClick={() => onNav(t.id)}>
               <Icon name={t.icon} size={20} /> {t.label}
               {t.id === 'inbox' && unread > 0 && <span className="nav-badge side">{unread > 9 ? '9+' : unread}</span>}
             </button>
@@ -153,6 +169,7 @@ function Shell({ auth }) {
           <Suspense fallback={<Loading />}>
             {tab === 'assistant' && <Assistant />}
             {tab === 'settings' && <Settings auth={auth} />}
+            {tab === 'premium' && showPremium && <Premium st={billing} onDone={reloadBilling} />}
           </Suspense>
         </div>
       </main>
@@ -162,8 +179,8 @@ function Shell({ auth }) {
 
       {/* Mobile bottom nav */}
       <nav className="bottom-nav">
-        {TABS.map((t) => (
-          <button key={t.id} className={tab === t.id ? 'active' : ''} onClick={() => onNav(t.id)}>
+        {navTabs.map((t) => (
+          <button key={t.id} data-premium={t.id === 'premium' ? '' : undefined} className={tab === t.id ? 'active' : ''} onClick={() => onNav(t.id)}>
             <Icon name={t.icon} size={26} />
             <span>{t.label}</span>
             {t.id === 'inbox' && unread > 0 && <span className="nav-badge">{unread > 9 ? '9+' : unread}</span>}

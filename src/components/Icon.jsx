@@ -20,6 +20,7 @@ const paths = {
   switch: <><path d="M4 8h14l-3-3" /><path d="M20 16H6l3 3" /></>,
   x: <><path d="M6 6l12 12M18 6L6 18" /></>,
   copy: <><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15V6a2 2 0 0 1 2-2h9" /></>,
+  crown: <><path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z" /><path d="M5 19h14" /></>,
   mail: <><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 7l9 6 9-6" /></>,
 }
 

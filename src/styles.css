@@ -423,3 +423,13 @@ a.btn { text-decoration: none; }
 .sub-bar { height: 8px; border-radius: 999px; background: var(--tint); overflow: hidden; margin-bottom: 6px; }
 .sub-bar div { height: 100%; background: var(--green-mid); border-radius: 999px; }
 .sub-bar div.hot { background: #b3261e; }
+
+/* Premium tab (shown only until the owner is on a paid plan) */
+.bottom-nav button { min-width: 0; flex: 1; }
+.bottom-nav button[data-premium], .side-link[data-premium] { color: var(--accent-ink); }
+.premium-page { display: grid; gap: 14px; max-width: 520px; margin: 0 auto; text-align: center; }
+.premium-page h2 { margin: 0; }
+.premium-crown { width: 56px; height: 56px; border-radius: 18px; background: var(--tint); color: var(--accent-ink); display: grid; place-items: center; margin: 0 auto; }
+.premium-perks { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; text-align: left; }
+.premium-perks li { display: flex; align-items: center; gap: 10px; font-weight: 600; }
+.premium-perks svg { color: var(--accent-ink); flex: none; }

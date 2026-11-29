@@ -468,3 +468,10 @@ a.btn { text-decoration: none; }
 .prem-plan ul { margin: 0; padding-left: 22px; display: grid; gap: 8px; font-size: 1rem; }
 .prem-plan .prem-cta { width: 100%; margin: 22px 0 0; }
 .prem-plan .prem-fine { margin: 14px 0 0; }
+
+.prem { --pink: #ff9bd0; }
+.prem-cta.pink { background: var(--pink); }
+.prem-plan.pink h3 { color: var(--pink); }
+.prem-plan.pink .prem-badge { background: var(--pink); }
+.prem-plan.best { box-shadow: 0 0 0 2px var(--yellow); }
+.prem-intro { text-align: left; margin: -4px 16px 14px; }

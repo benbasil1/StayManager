@@ -14,7 +14,7 @@
 //   UPI_NAME         name shown in GPay, default "StayManager"
 //   ADMIN_EMAILS     your login email(s), comma separated. These accounts see the Admin screen and are never blocked.
 //   ADMIN_WHATSAPP   your WhatsApp number with country code, e.g. 919876543210 (owners send the payment screenshot here)
-//   PLANS_JSON       optional app plans, default {"30":699}  (days: price in rupees)
+//   PLANS_JSON       optional app plans, default {"30":699,"90":1899,"180":3499,"365":5999}  (days: price in rupees)
 //
 // Optional add-on: "AI Call Service" (voice agent for the PG's calls). Three monthly plans, prices below include 18% GST.
 // Paid the same way (UPI + transaction id + code). Approving only records that it is paid: you set up the phone number
@@ -24,7 +24,8 @@ import { HttpError } from './errors.js'
 
 const TRIAL_DAYS = 30
 const DAY = 86400000
-const DEFAULT_PLANS = { 30: 699 }
+// 1 month 699; longer plans get cheaper per month (3m ~9% off, 6m ~17% off, 1 year ~29% off)
+const DEFAULT_PLANS = { 30: 699, 90: 1899, 180: 3499, 365: 5999 }
 // Prices from the StayManagerAI price list. `price` = what the owner pays (base + 18% GST).
 export const ADDON_PLANS = [
   { id: 'basic', name: 'Basic', base: 1500, price: 1770, minutes: 28, extra_rate: 20.25, note: 'For a single, low-volume property' },

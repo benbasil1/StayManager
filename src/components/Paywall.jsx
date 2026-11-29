@@ -4,7 +4,7 @@ import * as api from '../lib/api'
 import { rupees, fmtDateTime } from '../lib/utils'
 import Icon from './Icon'
 
-const planName = (d) => (d === 30 ? '1 month' : d === 90 ? '3 months' : d === 365 ? '1 year' : `${d} days`)
+const planName = (d) => (d === 30 ? '1 month' : d === 90 ? '3 months' : d === 180 ? '6 months' : d === 365 ? '1 year' : `${d} days`)
 
 // Opens GPay / PhonePe / Paytm on a phone with the amount already filled in.
 export function upiLink({ upiId, name, amount, note }) {
@@ -23,7 +23,12 @@ export default function Paywall({ st, kind = 'app', blocked = false, auth, initi
         : (st.plans || []).map((p) => ({ key: p.days, title: planName(p.days), price: p.price, days: p.days })),
     [addon, st.addon_plans, st.plans]
   )
-  const [sel, setSel] = useState(() => (addon ? (options.find((o) => o.recommended) || options[0])?.key : (options.find((o) => o.key === initialPlan) || options[0])?.key))
+  const [sel, setSel] = useState(() => {
+    const wanted = options.find((o) => o.key === initialPlan)
+    if (wanted) return wanted.key
+    // addon: the recommended plan; app: the longest plan (best price per month)
+    return addon ? (options.find((o) => o.recommended) || options[0])?.key : options[options.length - 1]?.key
+  })
   const plan = options.find((o) => o.key === sel) || options[0]
   const [utr, setUtr] = useState('')
   const [code, setCode] = useState('')

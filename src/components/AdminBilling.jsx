@@ -3,7 +3,7 @@ import * as api from '../lib/api'
 import { rupees, fmtDateTime } from '../lib/utils'
 import Icon from './Icon'
 
-const planName = (d) => (d === 30 ? '1 month' : d === 90 ? '3 months' : d === 365 ? '1 year' : `${d} days`)
+const planName = (d) => (d === 30 ? '1 month' : d === 90 ? '3 months' : d === 180 ? '6 months' : d === 365 ? '1 year' : `${d} days`)
 
 function CopyBtn({ text, label = 'Copy' }) {
   const [done, setDone] = useState(false)

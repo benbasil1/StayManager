@@ -181,7 +181,7 @@ function Shell({ auth }) {
       <nav className="bottom-nav">
         {navTabs.map((t) => (
           <button key={t.id} data-premium={t.id === 'premium' ? '' : undefined} className={tab === t.id ? 'active' : ''} onClick={() => onNav(t.id)}>
-            <Icon name={t.icon} size={26} />
+            {t.id === 'premium' ? <span className="nav-logo"><Icon name="crown" size={16} /><i className="nav-dot" /></span> : <Icon name={t.icon} size={26} />}
             <span>{t.label}</span>
             {t.id === 'inbox' && unread > 0 && <span className="nav-badge">{unread > 9 ? '9+' : unread}</span>}
           </button>

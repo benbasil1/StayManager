@@ -14,7 +14,7 @@ export function upiLink({ upiId, name, amount, note }) {
 
 // kind 'app'   = the StayManager plan. blocked = trial/subscription ended (cannot be closed).
 // kind 'addon' = optional AI Call Service (three monthly plans, prices include GST). Always closable.
-export default function Paywall({ st, kind = 'app', blocked = false, auth, onDone, onClose }) {
+export default function Paywall({ st, kind = 'app', blocked = false, auth, initialPlan, onDone, onClose }) {
   const addon = kind === 'addon'
   const options = useMemo(
     () =>
@@ -23,7 +23,7 @@ export default function Paywall({ st, kind = 'app', blocked = false, auth, onDon
         : (st.plans || []).map((p) => ({ key: p.days, title: planName(p.days), price: p.price, days: p.days })),
     [addon, st.addon_plans, st.plans]
   )
-  const [sel, setSel] = useState(() => (addon ? (options.find((o) => o.recommended) || options[0])?.key : options[0]?.key))
+  const [sel, setSel] = useState(() => (addon ? (options.find((o) => o.recommended) || options[0])?.key : (options.find((o) => o.key === initialPlan) || options[0])?.key))
   const plan = options.find((o) => o.key === sel) || options[0]
   const [utr, setUtr] = useState('')
   const [code, setCode] = useState('')

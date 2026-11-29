@@ -475,3 +475,20 @@ a.btn { text-decoration: none; }
 .prem-plan.pink .prem-badge { background: var(--pink); }
 .prem-plan.best { box-shadow: 0 0 0 2px var(--yellow); }
 .prem-intro { text-align: left; margin: -4px 16px 14px; }
+
+/* alignment fix: .prem h2 (margin:0) was out-ranking .prem-h */
+.prem .prem-h { margin: 34px 16px 14px; }
+.prem .prem-why h2 { margin: 0 0 14px; }
+.prem-seg { display: flex; gap: 6px; margin: 14px 16px 0; padding: 4px; background: #262626; border-radius: 999px; position: relative; z-index: 2; }
+.prem-seg button { flex: 1; padding: 11px 8px; border: 0; border-radius: 999px; background: transparent; color: #a7a7a7; font-weight: 800; font-size: .9375rem; cursor: pointer; }
+.prem-seg button.on { background: #fff; color: #121212; }
+.prem-hero.addon { background: linear-gradient(180deg, #3b4fb8 0%, #26306f 55%, #121212 100%); }
+.prem-hero.addon .t1 { background: linear-gradient(135deg, #2dd4bf, #0ea5a4); }
+.prem-hero.addon .t2 { background: linear-gradient(135deg, #a78bfa, #7c3aed); color: #fff; }
+.prem-hero.addon .t3 { background: linear-gradient(135deg, #fbbf24, #f97316); color: #1a1205; }
+.prem-hero.addon .t4 { background: linear-gradient(135deg, #34d399, #16a34a); }
+.prem-hero { margin-top: -52px; padding-top: 190px; }
+.prem-link { display: flex; align-items: center; gap: 14px; background: #1f1f1f; border-radius: 16px; margin: 6px 16px 0; padding: 16px; cursor: pointer; }
+.prem-link div { flex: 1; }
+.prem-link strong { display: block; font-size: 1rem; }
+.prem-link p { margin: 2px 0 0; color: #a7a7a7; font-size: .875rem; }

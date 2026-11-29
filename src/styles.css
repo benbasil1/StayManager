@@ -424,71 +424,31 @@ a.btn { text-decoration: none; }
 .sub-bar div { height: 100%; background: var(--green-mid); border-radius: 999px; }
 .sub-bar div.hot { background: #b3261e; }
 
-/* Premium tab: dark page modelled on Spotify's Premium screen (shown only until the owner is on a paid plan) */
+/* Premium tab: uses the app's own cards, segmented control and buttons */
 .bottom-nav button { min-width: 0; flex: 1; }
-.nav-logo { position: relative; width: 26px; height: 26px; border-radius: 50%; background: var(--ink); color: var(--card); display: grid; place-items: center; }
-.nav-dot { position: absolute; top: -3px; right: -4px; width: 9px; height: 9px; border-radius: 50%; background: #2e77ff; border: 2px solid var(--card); box-sizing: content-box; }
-.side-link[data-premium] svg { color: var(--accent-ink); }
-.prem { --p-bg: #121212; --p-card: #1f1f1f; --p-text: #fff; --p-muted: #a7a7a7; --mint: #95efb8; --pgreen: #1ed760; --yellow: #f3ff4e;
-  background: var(--p-bg); color: var(--p-text); border-radius: 22px; padding: 0 0 22px; max-width: 560px; margin: 0 auto; overflow: hidden; }
-.prem h1, .prem h2, .prem h3 { margin: 0; color: var(--p-text); }
-.prem-hero { position: relative; padding: 150px 20px 22px; background: linear-gradient(180deg, #2f6b4a 0%, #1c3a2a 55%, #121212 100%); overflow: hidden; }
-.prem-hero h1 { font-size: 1.7rem; line-height: 1.2; font-weight: 800; margin-top: 12px; }
-.prem-tiles span { position: absolute; width: 110px; height: 110px; border-radius: 12px; display: grid; place-items: center; color: #fff; box-shadow: 0 8px 24px rgba(0,0,0,.35); }
-.prem-tiles .t1 { top: -10px; left: -14px; transform: rotate(-16deg); background: linear-gradient(135deg, #7a3cff, #b14cff); }
-.prem-tiles .t2 { top: 6px; left: 108px; transform: rotate(-8deg); background: linear-gradient(135deg, #c8e65a, #6fbf3b); color: #1a2a10; }
-.prem-tiles .t3 { top: -6px; left: 232px; transform: rotate(10deg); background: linear-gradient(135deg, #ff8a4c, #e5484d); }
-.prem-tiles .t4 { top: 24px; left: 340px; transform: rotate(18deg); background: linear-gradient(135deg, #3a8dff, #5b5bf0); }
-.prem-brand { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 1.05rem; }
-.prem-brand.sm { font-size: .95rem; }
-.prem-logo { width: 30px; height: 30px; border-radius: 50%; background: #fff; color: #121212; display: grid; place-items: center; flex: none; }
-.prem-brand.sm .prem-logo { width: 24px; height: 24px; }
-.prem-cta { display: block; width: calc(100% - 32px); margin: 14px 16px 0; padding: 16px; border: 0; border-radius: 999px; font-weight: 800; font-size: 1rem; color: #121212; cursor: pointer; }
-.prem-cta.white { background: #fff; }
-.prem-cta.mint { background: var(--mint); }
-.prem-cta.green { background: var(--pgreen); }
-.prem-cta.yellow { background: var(--yellow); }
-.prem-fine { color: var(--p-muted); font-size: .8125rem; line-height: 1.5; margin: 14px 16px 0; text-align: center; }
-.prem-why { background: var(--p-card); border-radius: 16px; margin: 22px 16px 0; padding: 20px; }
-.prem-why h2 { font-size: 1.15rem; margin-bottom: 14px; padding-bottom: 14px; border-bottom: 1px solid #333; }
-.prem-why ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 20px; }
-.prem-why li { display: flex; align-items: center; gap: 16px; font-size: 1rem; }
-.prem-h { font-size: 1.6rem; font-weight: 800; margin: 34px 16px 14px; }
-.prem-plan { position: relative; background: var(--p-card); border-radius: 16px; margin: 0 16px 16px; padding: 56px 20px 20px; }
-.prem-badge { position: absolute; top: 0; left: 0; padding: 10px 14px; border-radius: 16px 0 12px 0; font-weight: 800; font-size: .9rem; color: #121212; background: var(--mint); }
-.prem-plan.green .prem-badge { background: var(--pgreen); }
-.prem-plan.yellow .prem-badge { background: var(--yellow); }
-.prem-plan h3 { font-size: 1.9rem; font-weight: 800; margin: 18px 0 10px; }
-.prem-plan.mint h3 { color: var(--mint); }
-.prem-plan.green h3 { color: var(--pgreen); }
-.prem-plan.yellow h3 { color: var(--yellow); }
-.prem-price { font-weight: 800; font-size: 1.1rem; margin: 0; }
-.prem-sub { color: var(--p-muted); margin: 4px 0 0; }
-.prem-plan hr { border: 0; border-top: 1px solid #444; margin: 18px 0; }
-.prem-plan ul { margin: 0; padding-left: 22px; display: grid; gap: 8px; font-size: 1rem; }
-.prem-plan .prem-cta { width: 100%; margin: 22px 0 0; }
-.prem-plan .prem-fine { margin: 14px 0 0; }
-
-.prem { --pink: #ff9bd0; }
-.prem-cta.pink { background: var(--pink); }
-.prem-plan.pink h3 { color: var(--pink); }
-.prem-plan.pink .prem-badge { background: var(--pink); }
-.prem-plan.best { box-shadow: 0 0 0 2px var(--yellow); }
-.prem-intro { text-align: left; margin: -4px 16px 14px; }
-
-/* alignment fix: .prem h2 (margin:0) was out-ranking .prem-h */
-.prem .prem-h { margin: 34px 16px 14px; }
-.prem .prem-why h2 { margin: 0 0 14px; }
-.prem-seg { display: flex; gap: 6px; margin: 14px 16px 0; padding: 4px; background: #262626; border-radius: 999px; position: relative; z-index: 2; }
-.prem-seg button { flex: 1; padding: 11px 8px; border: 0; border-radius: 999px; background: transparent; color: #a7a7a7; font-weight: 800; font-size: .9375rem; cursor: pointer; }
-.prem-seg button.on { background: #fff; color: #121212; }
-.prem-hero.addon { background: linear-gradient(180deg, #3b4fb8 0%, #26306f 55%, #121212 100%); }
-.prem-hero.addon .t1 { background: linear-gradient(135deg, #2dd4bf, #0ea5a4); }
-.prem-hero.addon .t2 { background: linear-gradient(135deg, #a78bfa, #7c3aed); color: #fff; }
-.prem-hero.addon .t3 { background: linear-gradient(135deg, #fbbf24, #f97316); color: #1a1205; }
-.prem-hero.addon .t4 { background: linear-gradient(135deg, #34d399, #16a34a); }
-.prem-hero { margin-top: -52px; padding-top: 190px; }
-.prem-link { display: flex; align-items: center; gap: 14px; background: #1f1f1f; border-radius: 16px; margin: 6px 16px 0; padding: 16px; cursor: pointer; }
-.prem-link div { flex: 1; }
-.prem-link strong { display: block; font-size: 1rem; }
-.prem-link p { margin: 2px 0 0; color: #a7a7a7; font-size: .875rem; }
+.prem { max-width: 560px; margin: 0 auto; display: grid; gap: 14px; }
+.prem .seg { margin-bottom: 0; }
+.prem-card { padding: 20px; display: grid; gap: 14px; }
+.prem-card h3 { font-size: 1.125rem; font-weight: 800; }
+.prem-head { display: flex; align-items: center; gap: 14px; }
+.prem-head p { margin-top: 2px; }
+.prem-icon { width: 44px; height: 44px; border-radius: 14px; background: var(--tint); color: var(--accent-ink); display: grid; place-items: center; flex: none; }
+.prem-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.prem-list li { display: flex; align-items: center; gap: 12px; font-weight: 600; }
+.prem-list svg { color: var(--green-mid); flex: none; }
+.prem-rows { display: grid; gap: 10px; }
+.plan-row { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 14px; border: 1.5px solid var(--line); border-radius: 16px; background: var(--card); color: var(--ink); }
+.plan-row.active { border-color: var(--green); background: var(--tint); }
+.plan-radio { width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--line); flex: none; display: grid; place-items: center; }
+.plan-row.active .plan-radio { border-color: var(--green); }
+.plan-row.active .plan-radio::after { content: ''; width: 10px; height: 10px; border-radius: 50%; background: var(--green); }
+.plan-main { flex: 1; display: grid; gap: 2px; min-width: 0; }
+.plan-main strong { font-size: 1rem; }
+.plan-main small { color: var(--muted); font-size: .8125rem; }
+.plan-price { text-align: right; display: grid; gap: 2px; }
+.plan-price strong { font-size: 1.0625rem; }
+.plan-price small { color: var(--muted); font-size: .75rem; }
+.plan-tag { position: absolute; top: -10px; right: 14px; background: var(--green); color: #fff; font-size: .6875rem; font-weight: 800; padding: 3px 10px; border-radius: 999px; }
+.plan-save { color: var(--green-mid); font-size: .75rem; font-weight: 800; }
+.prem-note { text-align: center; }
+.prem-switch { justify-self: center; background: none; border: 0; color: var(--accent-ink); font-weight: 700; padding: 6px; text-decoration: underline; }

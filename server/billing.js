@@ -26,11 +26,11 @@ const TRIAL_DAYS = 30
 const DAY = 86400000
 // 1 month 699; longer plans get cheaper per month (3m ~9% off, 6m ~17% off, 1 year ~29% off)
 const DEFAULT_PLANS = { 30: 699, 90: 1899, 180: 3499, 365: 5999 }
-// Prices from the StayManagerAI price list. `price` = what the owner pays (base + 18% GST).
+// `price` = what the owner pays, 18% GST included (1499 / 2499 / 2999). `base` = price before GST.
 export const ADDON_PLANS = [
-  { id: 'basic', name: 'Basic', base: 1500, price: 1770, minutes: 28, extra_rate: 20.25, note: 'For a single, low-volume property' },
-  { id: 'intermediate', name: 'Intermediate', base: 2500, price: 2950, minutes: 75, extra_rate: 18, note: 'For growing call volumes' },
-  { id: 'pro', name: 'Pro', base: 3000, price: 3540, minutes: 150, extra_rate: 15, note: 'Best value for busy properties', recommended: true },
+  { id: 'basic', name: 'Basic', base: 1270, price: 1499, minutes: 28, extra_rate: 20.25, note: 'For a single, low-volume property' },
+  { id: 'intermediate', name: 'Intermediate', base: 2118, price: 2499, minutes: 75, extra_rate: 18, note: 'For growing call volumes' },
+  { id: 'pro', name: 'Pro', base: 2542, price: 2999, minutes: 150, extra_rate: 15, note: 'Best value for busy properties', recommended: true },
 ]
 const ADDON_DAYS = 30
 const addonOf = (id) => ADDON_PLANS.find((p) => p.id === id)

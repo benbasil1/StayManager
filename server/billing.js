@@ -196,7 +196,8 @@ async function issueCode(db, { userId, planDays, claimId = null, kind = 'app', a
   return code
 }
 // what the admin screen and messages call a purchase
-const labelOf = (kind, planDays, addonPlan) => (kind === 'addon' ? `AI Call Service ${addonOf(addonPlan)?.name || ''}`.trim() : null) || (planDays === 30 ? '1 month' : `${planDays} days`)
+const daysName = (d) => (d === 30 ? '1 month' : d === 90 ? '3 months' : d === 180 ? '6 months' : d === 365 ? '1 year' : `${d} days`)
+const labelOf = (kind, planDays, addonPlan) => (kind === 'addon' ? `AI Call Service ${addonOf(addonPlan)?.name || ''}`.trim() : `StayManager ${daysName(planDays)}`)
 
 // AI Call Service for the status screen: plan, validity and minutes used in the last 30 days
 async function addonStatus(db, userId) {

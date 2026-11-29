@@ -33,7 +33,14 @@ export default function AdminBilling({ st, onBack, onChanged }) {
   const load = useCallback(async () => {
     try { setClaims(await api.adminClaims()); setErr('') } catch (e) { setErr(e.message) }
   }, [])
-  useEffect(() => { load() }, [load])
+  useEffect(() => {
+    load()
+    // new payment requests show up without reopening this screen
+    const timer = setInterval(load, 20000)
+    const onVisible = () => document.visibilityState === 'visible' && load()
+    document.addEventListener('visibilitychange', onVisible)
+    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', onVisible) }
+  }, [load])
 
   const act = async (key, fn) => {
     setBusy(key); setErr('')
@@ -61,7 +68,10 @@ export default function AdminBilling({ st, onBack, onChanged }) {
     <div className="admin-pay">
       <div className="page-head">
         <h2>Payments</h2>
-        <button className="btn ghost sm" onClick={onBack}>Back to app</button>
+        <div className="admin-actions">
+          <button className="btn ghost sm" onClick={load}><Icon name="refresh" size={14} /> Refresh</button>
+          <button className="btn ghost sm" onClick={onBack}>Back to app</button>
+        </div>
       </div>
       <p className="muted">Check the amount and transaction ID in your UPI app before approving. Approving creates a one-time code that works only for that owner’s account.</p>
 

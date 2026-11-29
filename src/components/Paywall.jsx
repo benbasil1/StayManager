@@ -65,9 +65,9 @@ export default function Paywall({ st, kind = 'app', blocked = false, auth, initi
     try {
       await api.submitPayment(sel, utr.replace(/\s+/g, ''), kind)
       setUtr(''); setSent(true)
-      setMsg({ kind: 'ok', text: 'Payment submitted. You will get your access code after we verify it (usually within a few hours).' })
+      setMsg({ kind: 'ok', where: 'utr', text: 'Payment submitted. You will get your access code after we verify it (usually within a few hours).' })
       onDone?.(false); tell()
-    } catch (err) { setMsg({ kind: 'err', text: err.message }) }
+    } catch (err) { setMsg({ kind: 'err', where: 'utr', text: err.message }) }
     setBusy('')
   }
 
@@ -77,9 +77,9 @@ export default function Paywall({ st, kind = 'app', blocked = false, auth, initi
     try {
       await api.redeemCode(code)
       setCode('')
-      setMsg({ kind: 'ok', text: addon ? 'AI Call Service is paid for. We will contact you to set up your dedicated phone number.' : 'Premium is active. Thank you!' })
+      setMsg({ kind: 'ok', where: 'code', text: addon ? 'AI Call Service is paid for. We will contact you to set up your dedicated phone number.' : 'Premium is active. Thank you!' })
       onDone?.(true); tell()
-    } catch (err) { setMsg({ kind: 'err', text: err.message }) }
+    } catch (err) { setMsg({ kind: 'err', where: 'code', text: err.message }) }
     setBusy('')
   }
 
@@ -89,6 +89,7 @@ export default function Paywall({ st, kind = 'app', blocked = false, auth, initi
   const trialDaysLeft = Math.max(0, Math.ceil((Date.parse(st.trial_ends_at) - Date.now()) / 86400000))
   const premiumLeft = st.premium_until ? Math.ceil((Date.parse(st.premium_until) - Date.now()) / 86400000) : 0
   const mine = (st.pending || []).filter((p) => (p.kind || 'app') === kind)
+  const submitted = sent || mine.length > 0 // a payment for this purchase is already waiting for the admin
   const pendingName = (p) => (addon ? `AI Call ${(st.addon_plans || []).find((x) => x.id === p.addon_plan)?.name || ''}` : planName(p.plan_days))
 
   return (
@@ -108,7 +109,7 @@ export default function Paywall({ st, kind = 'app', blocked = false, auth, initi
                 : `Your free trial has ${trialDaysLeft} day${trialDaysLeft === 1 ? '' : 's'} left. Renewing now adds time on top.`}
         </p>
 
-        {msg.text && <div className={'notice ' + msg.kind}>{msg.text}</div>}
+        {msg.text && !msg.where && <div className={'notice ' + msg.kind}>{msg.text}</div>}
 
         {mine.length > 0 && (
           <div className="notice">
@@ -153,10 +154,14 @@ export default function Paywall({ st, kind = 'app', blocked = false, auth, initi
         <form className="login-form pay-form" onSubmit={submitUtr}>
           <label>
             After paying: UPI transaction ID (12 digits)
-            <input value={utr} onChange={(e) => setUtr(e.target.value.replace(/[^\d\s]/g, ''))} inputMode="numeric" maxLength={14} placeholder="e.g. 412345678901" required />
+            <input value={utr} onChange={(e) => setUtr(e.target.value.replace(/[^\d\s]/g, ''))} inputMode="numeric" maxLength={14} placeholder="e.g. 412345678901" disabled={submitted} required />
           </label>
           <p className="muted pay-hint">In GPay open the payment and look for “UPI transaction ID”.</p>
-          <button className="btn primary block" disabled={busy === 'utr' || utr.replace(/\s/g, '').length !== 12}>{busy === 'utr' ? 'Submitting…' : 'I have paid'}</button>
+          <button className="btn primary block" disabled={submitted || busy === 'utr' || utr.replace(/\s/g, '').length !== 12}>
+            {busy === 'utr' ? 'Submitting…' : submitted ? '✓ Submitted' : 'I have paid'}
+          </button>
+          {msg.text && msg.where === 'utr' && <div className={'notice ' + msg.kind}>{msg.text}</div>}
+          {submitted && !(msg.text && msg.where === 'utr') && <div className="notice ok">Submitted. We will verify your payment and send your access code.</div>}
           {waHref && (sent || utr.replace(/\s/g, '').length === 12) && (
             <a className="btn ghost block" href={waHref} target="_blank" rel="noreferrer">Send screenshot on WhatsApp (faster)</a>
           )}
@@ -169,6 +174,7 @@ export default function Paywall({ st, kind = 'app', blocked = false, auth, initi
             <input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} autoCapitalize="characters" autoComplete="off" spellCheck="false" maxLength={14} placeholder="XXXXX-XXXXX" required />
           </label>
           <button className="btn primary block" disabled={busy === 'code' || code.replace(/[^A-Za-z0-9]/g, '').length < 10}>{busy === 'code' ? 'Checking…' : 'Activate'}</button>
+          {msg.text && msg.where === 'code' && <div className={'notice ' + msg.kind}>{msg.text}</div>}
         </form>
 
         {blocked && auth && <button type="button" className="link" onClick={auth.signOut}>Sign out</button>}

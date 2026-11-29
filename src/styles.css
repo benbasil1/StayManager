@@ -452,3 +452,5 @@ a.btn { text-decoration: none; }
 .plan-save { color: var(--green-mid); font-size: .75rem; font-weight: 800; }
 .prem-note { text-align: center; }
 .prem-switch { justify-self: center; background: none; border: 0; color: var(--accent-ink); font-weight: 700; padding: 6px; text-decoration: underline; }
+.prem-inline { background: none; border: 0; padding: 0; color: var(--accent-ink); font: inherit; font-weight: 800; text-decoration: underline; cursor: pointer; }
+.prem .notice { margin-bottom: 0; }

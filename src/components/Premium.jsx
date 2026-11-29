@@ -19,14 +19,18 @@ const HOW = [
   { icon: 'inbox', text: 'Every call shows up in your Inbox' },
 ]
 
-// The Premium tab. Only mounted while the owner is not on a paid plan; App removes the tab once Premium is active.
-// Two separate purchases: the StayManager plan, and the optional AI Call Service add-on.
+// The Premium tab. Two separate purchases: the StayManager plan, and the optional AI Call Service add-on.
+// Only what is still missing is offered; App removes the tab once both are active. Renewals live in Settings.
 export default function Premium({ st, onDone }) {
   const plans = st.plans || []
   const addons = st.addon_plans || []
   const first = plans[0]
   const best = plans[plans.length - 1]
-  const [view, setView] = useState('premium') // 'premium' | 'addon'
+  const needsPremium = !st.premium_active
+  const needsAddon = !st.addon?.active
+  const [pick, setPick] = useState(needsPremium ? 'premium' : 'addon') // 'premium' | 'addon'
+  // if one of them just got activated, show the one that is left
+  const view = pick === 'premium' && !needsPremium ? 'addon' : pick === 'addon' && !needsAddon ? 'premium' : pick
   const [planSel, setPlanSel] = useState(best?.days)
   const [addonSel, setAddonSel] = useState((addons.find((a) => a.recommended) || addons[0])?.id)
   const [open, setOpen] = useState(null) // { kind, plan } while the payment popup is open
@@ -36,15 +40,23 @@ export default function Premium({ st, onDone }) {
   const plan = plans.find((p) => p.days === planSel) || best
   const addon = addons.find((a) => a.id === addonSel) || addons[0]
   const trial = st.trial_active ? `Free trial ends ${fmtDay(st.trial_ends_at)} (${dayLeft(st.trial_ends_at)} days left)` : 'Keep managing your PG without interruption'
-  const show = (v) => { setView(v); window.scrollTo({ top: 0 }) }
+  const show = (v) => { setPick(v); window.scrollTo({ top: 0 }) }
+  const toSettings = () => { window.location.hash = '#/settings' }
 
   return (
     <div className="prem">
-      {addons.length > 0 && (
+      {needsPremium && needsAddon && addons.length > 0 && (
         <div className="seg" role="tablist">
           <button role="tab" className={view === 'premium' ? 'active' : ''} onClick={() => show('premium')}>Premium</button>
           <button role="tab" className={view === 'addon' ? 'active' : ''} onClick={() => show('addon')}>AI Call add-on</button>
         </div>
+      )}
+
+      {view === 'premium' && !needsAddon && (
+        <div className="notice">AI Call Service is active until {fmtDay(st.addon.active_until)}. To renew or change it, go to <button type="button" className="prem-inline" onClick={toSettings}>Settings</button>.</div>
+      )}
+      {view === 'addon' && !needsPremium && (
+        <div className="notice">Your Premium plan is active until {fmtDay(st.premium_until)}. To renew or change it, go to <button type="button" className="prem-inline" onClick={toSettings}>Settings</button>.</div>
       )}
 
       {view === 'premium' && plan && (
@@ -77,7 +89,7 @@ export default function Premium({ st, onDone }) {
             <p className="muted prem-note">Pay by UPI. One-time payment, no auto-renewal. Renewing early adds time on top.</p>
           </section>
 
-          {addons.length > 0 && <button className="prem-switch" onClick={() => show('addon')}>Looking for the AI Call add-on?</button>}
+          {needsAddon && addons.length > 0 && <button className="prem-switch" onClick={() => show('addon')}>Looking for the AI Call add-on?</button>}
         </>
       )}
 
@@ -113,7 +125,7 @@ export default function Premium({ st, onDone }) {
             <p className="muted prem-note">Prices include 18% GST. Calls are billed on their actual length. The price covers the voice agent, the phone line and the AI model; there are no other charges.</p>
           </section>
 
-          <button className="prem-switch" onClick={() => show('premium')}>Back to Premium plans</button>
+          {needsPremium && <button className="prem-switch" onClick={() => show('premium')}>Back to Premium plans</button>}
         </>
       )}
 

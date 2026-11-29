@@ -33,7 +33,7 @@ const TABS = [
   { id: 'assistant', label: 'Assistant', icon: 'bot' },
 ]
 
-// Shown only to owners who are not on a paid plan; it disappears the moment Premium is active (like Spotify's Premium tab)
+// Shown while the owner is missing the StayManager plan or the AI Call add-on; it disappears once both are active (like Spotify's Premium tab)
 const PREMIUM_TAB = { id: 'premium', label: 'Premium', icon: 'crown' }
 
 const readHash = () => {
@@ -49,7 +49,9 @@ function Shell({ auth }) {
   const [newPg, setNewPg] = useState('')
   const { toasts, dismiss, unread } = useInboxAlerts(data, tab === 'inbox')
   const { st: billing, reload: reloadBilling } = useBillingStatus()
-  const showPremium = !!billing && !billing.is_admin && !billing.premium_active
+  // The Premium tab stays until BOTH are bought: the StayManager plan and the AI Call add-on.
+  // Renewing something already bought is done in Settings, not here.
+  const showPremium = !!billing && !billing.is_admin && !(billing.premium_active && billing.addon?.active)
   const navTabs = showPremium ? [...TABS, PREMIUM_TAB] : TABS
 
   useEffect(() => {
@@ -58,7 +60,7 @@ function Shell({ auth }) {
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
 
-  // Premium got activated while the tab was open: remove the tab and leave its page
+  // Everything got activated while the tab was open: remove the tab and leave its page
   useEffect(() => {
     if (billing && !showPremium && tab === 'premium') {
       window.location.hash = '#/dashboard'

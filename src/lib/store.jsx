@@ -339,6 +339,17 @@ export function DataProvider({ children }) {
         setError(e.message)
       }
     },
+    // Deletes a PG with all its rooms, tenants, payments, complaints and calls. Errors are thrown so the screen can show them.
+    async removeProperty(id, name) {
+      if (demo) {
+        const keep = (list) => list.filter((x) => x.property_id !== id)
+        setDb((d) => ({ ...d, properties: d.properties.filter((p) => p.id !== id), rooms: keep(d.rooms), complaints: keep(d.complaints), calls: keep(d.calls), tenants: keep(d.tenants), payments: keep(d.payments || []) }))
+        return
+      }
+      await api.deleteProperty(id, name)
+      seq.current += 1
+      await reload() // picks another PG (or none) if the deleted one was selected
+    },
     async loadSample() {
       if (demo) {
         setDb(buildDemoDb())

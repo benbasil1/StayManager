@@ -50,6 +50,8 @@ export async function loadPropertyData(propertyId) {
 export const loadPulse = (propertyId) => call('GET', `/properties/${propertyId}/pulse`)
 
 export const createProperty = (row) => call('POST', '/properties', row)
+// deletes the PG and everything in it; `name` must match the PG's name (a safety check the server enforces too)
+export const deleteProperty = (id, name) => call('POST', `/properties/${encodeURIComponent(id)}/delete`, { name })
 
 export const insertRoom = (room) => call('POST', '/rooms', room) // room includes its beds
 export const removeRoom = (id) => call('DELETE', `/rooms/${id}`)

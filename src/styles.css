@@ -454,3 +454,12 @@ a.btn { text-decoration: none; }
 .prem-switch { justify-self: center; background: none; border: 0; color: var(--accent-ink); font-weight: 700; padding: 6px; text-decoration: underline; }
 .prem-inline { background: none; border: 0; padding: 0; color: var(--accent-ink); font: inherit; font-weight: 800; text-decoration: underline; cursor: pointer; }
 .prem .notice { margin-bottom: 0; }
+
+/* delete a PG */
+.pg-row { gap: 10px; }
+.pg-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.pg-delete { background: var(--err-bg); border-radius: 14px; padding: 14px; margin: 4px 0 10px; display: grid; gap: 10px; }
+.pg-delete p { margin: 0; color: var(--err-ink); line-height: 1.45; }
+.pg-delete label { display: grid; gap: 6px; font-weight: 600; }
+.btn.danger-solid { background: var(--err-ink); color: #fff; }
+.btn.danger-solid:disabled { opacity: .45; }

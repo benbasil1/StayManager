@@ -22,11 +22,11 @@ export function buildAssistantContext(data) {
   const roomOfName = Object.fromEntries(tenantRows.map((r) => [String(r.tenant.name || '').toLowerCase(), r.room.room_no]))
 
   // ----- rooms and beds -----
+  // occupied beds are already listed with their tenant under "tenants", so rooms only carry what is free (keeps the request small and fast)
   const roomsOut = rooms.map((r) => ({
     room: r.room_no, floor: r.floor, sharing: r.beds.length, price_per_bed: r.price,
-    beds: r.beds.map((b) => (b.occupied
-      ? { bed: b.label, tenant: rowByBed[b.id]?.tenant.name || 'occupied (no tenant recorded)' }
-      : { bed: b.label, vacant: true, vacant_days: b.vacant_since ? daysSince(b.vacant_since) : null })),
+    occupied_beds: r.beds.filter((b) => b.occupied).length,
+    vacant_beds: r.beds.filter((b) => !b.occupied).map((b) => ({ bed: b.label, empty_days: b.vacant_since ? daysSince(b.vacant_since) : null })),
   }))
   const floors = [...new Set(rooms.map((r) => r.floor))].sort((a, b) => a - b).map((f) => {
     const beds = rooms.filter((r) => r.floor === f).flatMap((r) => r.beds)
@@ -51,7 +51,6 @@ export function buildAssistantContext(data) {
         move_in: t.move_in || null, leaving_on: t.leaving_on || null,
         days_until_leaving: t.leaving_on ? daysUntil(t.leaving_on) : null,
         rent_status: s.status, amount_due: s.due || 0, unpaid_months: s.unpaidMonths || 0, next_due_date: s.dueDate || null,
-        total_paid: s.paid || 0,
         last_payment: last ? { date: last.paid_on, amount: Number(last.amount), for_month: last.for_month || null } : null,
       }
     })
@@ -64,19 +63,19 @@ export function buildAssistantContext(data) {
   const paidIn = (ym) => payments.filter((p) => String(p.paid_on).slice(0, 7) === ym)
   const byMonth = {}
   payments.forEach((p) => { const k = String(p.paid_on).slice(0, 7); byMonth[k] = (byMonth[k] || 0) + (Number(p.amount) || 0) })
-  const recentPayments = payments.slice().sort((a, b) => (a.paid_on < b.paid_on ? 1 : -1)).slice(0, 40)
+  const recentPayments = payments.slice().sort((a, b) => (a.paid_on < b.paid_on ? 1 : -1)).slice(0, 25)
     .map((p) => ({ tenant: nameById[p.tenant_id] || 'former tenant', amount: Number(p.amount), paid_on: p.paid_on, for_month: p.for_month || null, method: p.method || null }))
 
   // ----- complaints and calls -----
   const rank = { open: 0, in_progress: 1, resolved: 2 }
   const complaintsSorted = complaints.slice().sort((a, b) => (rank[a.status] - rank[b.status]) || (a.created_at < b.created_at ? 1 : -1))
   const unresolved = complaints.filter((c) => c.status !== 'resolved')
-  const complaintsOut = complaintsSorted.slice(0, 60).map((c) => ({
+  const complaintsOut = complaintsSorted.slice(0, 40).map((c) => ({
     tenant: c.tenant_name, room: roomOfName[String(c.tenant_name || '').toLowerCase()] ?? null,
-    message: clip(c.message, 240), category: c.category || null, priority: c.priority, kind: c.kind, status: c.status, days_old: daysSince(c.created_at),
+    message: clip(c.message, 160), category: c.category || null, priority: c.priority, kind: c.kind, status: c.status, days_old: daysSince(c.created_at),
   }))
-  const callsOut = calls.slice().sort((a, b) => (a.created_at < b.created_at ? 1 : -1)).slice(0, 40).map((c) => ({
-    caller: c.caller_name || 'unknown', summary: clip(c.summary, 240), intent: c.intent, sentiment: c.sentiment,
+  const callsOut = calls.slice().sort((a, b) => (a.created_at < b.created_at ? 1 : -1)).slice(0, 25).map((c) => ({
+    caller: c.caller_name || 'unknown', summary: clip(c.summary, 160), intent: c.intent, sentiment: c.sentiment,
     minutes: Math.round(((c.duration_seconds || 0) / 60) * 10) / 10, days_ago: daysSince(c.created_at), needs_follow_up: !!c.needs_follow_up,
   }))
 

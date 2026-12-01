@@ -200,6 +200,18 @@ function MyPgs() {
   const data = useData()
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
+  const [deleting, setDeleting] = useState(null) // the PG being deleted (shows the confirm box)
+  const [typed, setTyped] = useState('')
+  const [delBusy, setDelBusy] = useState(false)
+  const [delErr, setDelErr] = useState('')
+
+  const closeDelete = () => { setDeleting(null); setTyped(''); setDelErr('') }
+  async function confirmDelete() {
+    if (!deleting || delBusy) return
+    setDelBusy(true); setDelErr('')
+    try { await data.removeProperty(deleting.id, typed.trim()); closeDelete() } catch (e) { setDelErr(e.message || 'Could not delete this PG.') }
+    setDelBusy(false)
+  }
 
   async function add(e) {
     e.preventDefault()
@@ -217,11 +229,27 @@ function MyPgs() {
       />
       <div className="list-plain">
         {data.properties.map((p) => (
-          <div key={p.id} className="set-row pg-row">
-            <strong>{p.name}</strong>
-            {p.id === data.propertyId
-              ? <span className="tag">Current</span>
-              : <button type="button" className="btn ghost sm" onClick={() => data.selectProperty(p.id)}>Switch</button>}
+          <div key={p.id}>
+            <div className="set-row pg-row">
+              <strong>{p.name}</strong>
+              <span className="pg-actions">
+                {p.id === data.propertyId
+                  ? <span className="tag">Current</span>
+                  : <button type="button" className="btn ghost sm" onClick={() => data.selectProperty(p.id)}>Switch</button>}
+                <button type="button" className="btn danger-ghost sm" onClick={() => { setDeleting(p); setTyped(''); setDelErr('') }}><Icon name="trash" size={14} /> Delete</button>
+              </span>
+            </div>
+            {deleting?.id === p.id && (
+              <div className="pg-delete">
+                <p><strong>Delete “{p.name}” for good?</strong> This removes all its rooms, beds, tenants, rent payments, complaints, calls, uploaded files and attender access. It cannot be undone.</p>
+                <label>Type the PG name to confirm<input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={p.name} autoFocus /></label>
+                {delErr && <div className="notice err">{delErr}</div>}
+                <div className="pg-actions">
+                  <button type="button" className="btn ghost sm" onClick={closeDelete} disabled={delBusy}>Cancel</button>
+                  <button type="button" className="btn danger-solid sm" onClick={confirmDelete} disabled={delBusy || typed.trim().toLowerCase() !== p.name.trim().toLowerCase()}>{delBusy ? 'Deleting…' : 'Delete PG'}</button>
+                </div>
+              </div>
+            )}
           </div>
         ))}
       </div>

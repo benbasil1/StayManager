@@ -690,6 +690,7 @@ async function route({ request, db, user, segments, url, body, env }) {
       await db.execute({ sql: `UPDATE properties SET ${sets.join(', ')} WHERE id = ?`, args: [...args, b] })
       return { ok: true }
     }
+    if (b && c === 'delete' && method === 'POST') return deleteProperty(db, user, b, body?.name)
     if (b && c === 'qr' && method === 'GET') return getReportCode(db, user, b, false)
     if (b && c === 'qr' && method === 'POST') return getReportCode(db, user, b, true)
   }
@@ -1006,6 +1007,24 @@ async function voiceRoute({ request, db, env, segments, body }) {
 async function requirePropertyExists(db, pid, env = {}) {
   const row = pid && (await one(db, 'SELECT owner_id FROM properties WHERE id = ?', [pid]))
   if (!row || (env.VOICE_OWNER_ID && row.owner_id !== env.VOICE_OWNER_ID)) throw new HttpError(400, 'Unknown property_id')
+}
+
+// Deletes a PG and everything inside it (owner only, and the owner must type the PG's name). One all-or-nothing batch,
+// children first, because payments / visits / reservations are not set to cascade in the database.
+async function deleteProperty(db, user, propertyId, confirmName) {
+  const prop = await one(db, 'SELECT id, name FROM properties WHERE id = ? AND owner_id = ?', [propertyId, user.id])
+  if (!prop) throw FORBIDDEN()
+  if (String(confirmName || '').trim().toLowerCase() !== String(prop.name).trim().toLowerCase()) throw bad('Type the PG name exactly to confirm.')
+  const tables = new Set((await all(db, "SELECT name FROM sqlite_master WHERE type = 'table'")).map((r) => r.name))
+  const stmts = []
+  for (const t of ['payments', 'bed_reservations', 'visits', 'calls', 'complaints', 'property_staff', 'files', 'staff_invites', 'tenants']) {
+    if (tables.has(t)) stmts.push({ sql: `DELETE FROM ${t} WHERE property_id = ?`, args: [propertyId] })
+  }
+  stmts.push({ sql: 'DELETE FROM beds WHERE room_id IN (SELECT id FROM rooms WHERE property_id = ?)', args: [propertyId] })
+  stmts.push({ sql: 'DELETE FROM rooms WHERE property_id = ?', args: [propertyId] })
+  stmts.push({ sql: 'DELETE FROM properties WHERE id = ? AND owner_id = ?', args: [propertyId, user.id] })
+  await db.batch(stmts, 'write')
+  return { ok: true }
 }
 
 // ───────────── entry point ─────────────

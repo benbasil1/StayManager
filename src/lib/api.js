@@ -31,7 +31,7 @@ async function call(method, path, body) {
   return payload
 }
 
-export const askAssistant = (question, context) => call('POST', '/assistant', { question, context })
+export const askAssistant = (question, context, history = []) => call('POST', '/assistant', { question, context, history })
 
 export const loadProperties = () => call('GET', '/properties')
 

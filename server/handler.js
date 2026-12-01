@@ -1033,6 +1033,8 @@ export async function handle({ request, db, env = {}, getUser }) {
       // Google/Apple start + callback return a 302 Response; pass it through instead of wrapping it as JSON
       return out instanceof Response ? out : json(out)
     }
+    // quick check that this version of the server is the one that is live: open /api/health in the browser
+    if (segments[0] === 'health' && request.method === 'GET') return json({ ok: true, assistant: true, ai_key_set: !!(env.GEMINI_API_KEY || env.GROQ_API_KEY) })
     const user = await getUser(request, env)
     // subscription: billing screens are always reachable; everything else needs a live trial or subscription (server-side, cannot be skipped)
     if (segments[0] === 'billing') return json(await billingRoute({ request, db, env, user, segments, body }))

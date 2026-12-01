@@ -2,7 +2,8 @@
 // Secrets (Cloudflare > Pages > your project > Settings > Variables and Secrets):
 //   GEMINI_API_KEY   free key from https://aistudio.google.com/apikey   (enough on its own)
 //   GROQ_API_KEY     optional second choice, used only if Gemini is missing or fails
-// Optional: GEMINI_MODEL (default gemini-3.8-flash), GROQ_MODEL (default llama-3.3-70b-versatile)
+// Optional: GEMINI_MODEL (tried first; default gemini-3.8-flash), GROQ_MODEL (default openai/gpt-oss-120b)
+// If a model is busy or retired the next one in the list is tried automatically.
 
 const SYSTEM = `You are StayManager AI, the smart assistant inside a PG (paying guest accommodation) management app in India. You are talking to the PG OWNER (never to a tenant).
 
@@ -17,7 +18,7 @@ HOW TO ANSWER
 - Be insightful, not just a lookup. When it helps, add ONE practical next step (for example who to remind about rent, which vacant beds have been empty longest, which complaint is oldest or high priority). Do not pad.
 - Understand the owner's real intent: handle typos, first names only, short follow-ups such as "and floor 2?" or "what about him?", and "this month", "last month", "today". Use the earlier messages of the conversation to resolve them.
 - If a name matches several tenants, list the matches and ask which one. If the question is truly ambiguous, state your assumption in a few words and answer, or ask one short question.
-- Greetings and small talk are fine: reply warmly in one line, then offer help. Brief general questions that are not about the PG can be answered too.
+- Greetings and small talk are fine: reply warmly in one line, then offer help. Brief general-knowledge questions can be answered too. You have no internet access, so for live things (weather, news, prices, scores) say you cannot check them and steer back to the PG.
 - Reply in the language the owner writes in (English, Hindi, Malayalam, or a mix such as Manglish or Hinglish). Keep names, room numbers and amounts exactly as in the data.
 
 FORMAT (the chat shows plain text)
@@ -81,40 +82,53 @@ async function gemini(env, question, context, history, model) {
   return text
 }
 
-// Google's newest model can be briefly overloaded (503/429), so: retry once, then fall back to the previous Gemini model.
+// Google's newest model can be briefly overloaded (503/429). Each model gets two tries, then the next, slightly older model is used.
+// (Names from Google's model list; if one is retired the 404 simply moves on to the next.)
+const GEMINI_MODELS = ['gemini-3.8-flash', 'gemini-3.7-flash', 'gemini-3.6-flash', 'gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-2.5-flash']
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 async function geminiWithFallback(env, question, context, history) {
-  const models = [...new Set([env.GEMINI_MODEL || 'gemini-3.8-flash', 'gemini-3.7-flash'])]
-  let last
+  const models = [...new Set([env.GEMINI_MODEL, ...GEMINI_MODELS].filter(Boolean))]
+  const errors = []
   for (const model of models) {
     for (let attempt = 0; attempt < 2; attempt++) {
       try { return await gemini(env, question, context, history, model) } catch (e) {
-        last = e
+        errors.push(e)
         const busy = e.status === 503 || e.status === 429 || e.status === 500
-        if (!busy) break // wrong model / bad key: retrying will not help, try the next model
-        if (attempt === 0) await sleep(1200)
+        if (!busy) break // retired model / bad key: retrying will not help, go to the next model
+        if (attempt === 0) await sleep(600)
       }
     }
   }
-  throw last
+  throw Object.assign(new Error(errors.slice(-2).map((e) => e.message).join(' | ')), { allBusy: errors.every((e) => [503, 429, 500].includes(e.status)) })
 }
 
-async function groq(env, question, context, history) {
+// Groq retired llama-3.3-70b-versatile on 16 Aug 2026; its recommended replacements are the gpt-oss models.
+const GROQ_MODELS = ['openai/gpt-oss-120b', 'openai/gpt-oss-20b']
+async function groqOnce(env, question, context, history, model) {
   const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
     method: 'POST',
     headers: { 'content-type': 'application/json', authorization: `Bearer ${env.GROQ_API_KEY}` },
     body: JSON.stringify({
-      model: env.GROQ_MODEL || 'llama-3.3-70b-versatile',
-      max_tokens: 1200,
+      model,
+      max_tokens: 2000,
       temperature: 0.3,
+      ...(/gpt-oss/.test(model) ? { reasoning_effort: 'low' } : {}),
       messages: [{ role: 'system', content: systemText(context) }, ...history.map((m) => ({ role: m.role, content: m.text })), { role: 'user', content: question }],
     }),
   })
   const json = await readJson(res)
-  if (!res.ok) throw new Error(`Groq: ${json?.error?.message || res.status}`)
+  if (!res.ok) throw Object.assign(new Error(`Groq (${model}): ${json?.error?.message || res.status}`), { status: res.status })
   const text = (json.choices?.[0]?.message?.content ?? '').trim()
-  if (!text) throw new Error('Groq returned an empty answer')
+  if (!text) throw new Error(`Groq (${model}) returned an empty answer`)
   return text
+}
+async function groq(env, question, context, history) {
+  const models = [...new Set([env.GROQ_MODEL, ...GROQ_MODELS].filter(Boolean))]
+  const errors = []
+  for (const model of models) {
+    try { return await groqOnce(env, question, context, history, model) } catch (e) { errors.push(e) }
+  }
+  throw Object.assign(new Error(errors.slice(-2).map((e) => e.message).join(' | ')), { allBusy: errors.every((e) => [503, 429, 500].includes(e.status)) })
 }
 
 // Returns { ai: true, answer } or { ai: false, reason } (never throws, so the app can fall back to its built-in answers).
@@ -126,9 +140,11 @@ export async function assistantRoute({ env, body }) {
   }
   const history = cleanHistory(body?.history)
   const errors = []
+  let allBusy = true
   for (const [name, key, fn] of [['Gemini', env.GEMINI_API_KEY, geminiWithFallback], ['Groq', env.GROQ_API_KEY, groq]]) {
     if (!key) continue
-    try { return { ai: true, answer: await fn(env, question, body?.context, history) } } catch (e) { errors.push(String(e?.message || e)); console.error(name, e?.message || e) }
+    try { return { ai: true, answer: await fn(env, question, body?.context, history) } } catch (e) { errors.push(String(e?.message || e)); allBusy = allBusy && !!e?.allBusy; console.error(name, e?.message || e) }
   }
-  return { ai: false, reason: `The AI service returned an error. ${errors.join(' | ')}` }
+  if (allBusy) return { ai: false, reason: 'The AI is very busy right now. Please try again in a moment.' }
+  return { ai: false, reason: `The AI service returned an error. ${errors.join(' | ').slice(0, 400)}` }
 }

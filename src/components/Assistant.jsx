@@ -221,7 +221,7 @@ export default function Assistant() {
         }
         const res = await askAssistant(q, context, history)
         fromAi = !!res?.ai
-        answer = res?.ai ? res.answer : `The AI is not available right now, so here is what I can tell from your data:\n${localAnswer(q, data)}\n\n(${String(res?.reason || 'No reason given.').slice(0, 200)})`
+        answer = res?.ai ? res.answer : `${String(res?.reason || 'The AI is not available right now.').slice(0, 300)}\n\nMeanwhile, here is what I can tell from your data:\n${localAnswer(q, data)}`
       } else {
         await new Promise((r) => setTimeout(r, 450))
         answer = localAnswer(q, data)

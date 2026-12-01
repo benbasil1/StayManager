@@ -6,7 +6,7 @@
 
 import { HttpError } from './errors.js'
 import { assistantRoute } from './assistant.js'
-import { authRoute, getUser as verifyLogin, createLogin, findLogin, loginExists, setLoginPassword, deleteLogin } from './auth.js'
+import { authRoute, sendMail, mailReady, getUser as verifyLogin, createLogin, findLogin, loginExists, setLoginPassword, deleteLogin } from './auth.js'
 import { billingRoute, requirePaid } from './billing.js'
 import { inviteRoute, sendStaffInvite, listPendingInvites, invitePropertyId, deleteInvite } from './invites.js'
 
@@ -650,6 +650,22 @@ async function reportRoute({ request, db, segments, body }) {
 }
 
 // ───────────── routing ─────────────
+// Emails new feedback to the author. It is already saved, so a mail failure is only logged.
+// Goes to FEEDBACK_TO if set, otherwise MAIL_REPLY_TO, otherwise MAIL_FROM.
+async function emailFeedback(env, f, userEmail) {
+  if (!mailReady(env)) return console.error('Feedback email skipped: set MAIL_FROM and BREVO_API_KEY (or RESEND_API_KEY)')
+  const to = String(env.FEEDBACK_TO || env.MAIL_REPLY_TO || env.MAIL_FROM).trim()
+  const label = { bug: 'Problem', idea: 'Idea', praise: 'Praise', other: 'Other' }[f.kind]
+  const body = `Type: ${label}\nFrom: ${userEmail || 'unknown'}\n\n${f.message}`
+  const safe = body.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  try {
+    // Reply goes straight to the person who wrote the feedback.
+    await sendMail({ ...env, MAIL_REPLY_TO: userEmail || '' }, to, `StayManager feedback: ${label}`, `<pre style="white-space:pre-wrap;font-family:sans-serif">${safe}</pre>`, body)
+  } catch (e) {
+    console.error('Feedback email failed:', e?.message || e)
+  }
+}
+
 async function route({ request, db, user, segments, url, body, env }) {
   const method = request.method
   const [a, b, c] = segments // e.g. ['rooms', '<id>']
@@ -843,6 +859,7 @@ async function route({ request, db, user, segments, url, body, env }) {
     if (f.kind === undefined) f.kind = 'idea'
     oneOf(f, 'kind', ['bug', 'idea', 'praise', 'other'], 'Type')
     await db.execute(insertStmt('feedback', { ...f, id: f.id || uuid(), user_id: user.id, user_email: user.email || null }))
+    await emailFeedback(env, f, user.email)
     return { ok: true }
   }
 

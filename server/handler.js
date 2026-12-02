@@ -291,10 +291,53 @@ async function ensureNotifyColumn(db) {
   notifyReady = true
 }
 
+// Resolved complaints are kept for 7 days, then deleted. The database stamps resolved_at by itself (triggers), so every
+// place that changes a status (owner, attender, voice agent) is covered without touching them.
+// If anything here fails it is only logged: the app keeps working and nothing is deleted.
+const RESOLVED_KEEP_DAYS = 7
+const ISO_NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')"
+let resolvedReady = false
+async function ensureResolvedAt(db) {
+  if (resolvedReady) return
+  resolvedReady = true
+  try {
+    try { await db.execute('ALTER TABLE complaints ADD COLUMN resolved_at TEXT') } catch (e) {
+      if (!/duplicate column/i.test(String(e?.message || e))) throw e
+    }
+    await db.batch(
+      [
+        `CREATE TRIGGER IF NOT EXISTS complaints_resolved_set AFTER UPDATE OF status ON complaints
+           WHEN NEW.status = 'resolved' AND OLD.status IS NOT 'resolved'
+           BEGIN UPDATE complaints SET resolved_at = ${ISO_NOW} WHERE id = NEW.id; END`,
+        `CREATE TRIGGER IF NOT EXISTS complaints_resolved_clear AFTER UPDATE OF status ON complaints
+           WHEN NEW.status <> 'resolved' AND OLD.status = 'resolved'
+           BEGIN UPDATE complaints SET resolved_at = NULL WHERE id = NEW.id; END`,
+        `CREATE TRIGGER IF NOT EXISTS complaints_resolved_insert AFTER INSERT ON complaints
+           WHEN NEW.status = 'resolved'
+           BEGIN UPDATE complaints SET resolved_at = ${ISO_NOW} WHERE id = NEW.id; END`,
+        // complaints that are already resolved start their 7 days now, so nothing disappears on deploy
+        `UPDATE complaints SET resolved_at = ${ISO_NOW} WHERE status = 'resolved' AND resolved_at IS NULL`,
+      ].map((sql) => ({ sql, args: [] })),
+      'write'
+    )
+  } catch (e) { console.error('resolved_at setup skipped:', String(e?.message || e)) }
+}
+
+let lastPurge = 0
+async function purgeResolved(db) {
+  if (Date.now() - lastPurge < 3600000) return // at most once an hour
+  lastPurge = Date.now()
+  try {
+    await db.execute(`DELETE FROM complaints WHERE status = 'resolved' AND resolved_at IS NOT NULL AND resolved_at < strftime('%Y-%m-%dT%H:%M:%fZ','now','-${RESOLVED_KEEP_DAYS} days')`)
+  } catch (e) { console.error('resolved complaints cleanup skipped:', String(e?.message || e)) }
+}
+
 // ───────────── handlers ─────────────
 async function loadProperties(db, user) {
   await ensureWaColumns(db)
   await ensureNotifyColumn(db)
+  await ensureResolvedAt(db)
+  await purgeResolved(db)
   await ensurePhoneColumns(db)
   await ensureIndexes(db)
   return all(db, 'SELECT * FROM properties WHERE owner_id = ? ORDER BY created_at', [user.id])
@@ -848,6 +891,7 @@ async function route({ request, db, user, segments, url, body, env }) {
     oneOf(patch, 'notified_status', ['in_progress', 'resolved'], 'Notified status')
     if (!Object.keys(patch).length) throw bad('Nothing to update.')
     await ensureNotifyColumn(db)
+    await ensureResolvedAt(db)
     await db.execute(updateStmt('complaints', b, patch))
     return { ok: true }
   }
@@ -881,6 +925,7 @@ async function route({ request, db, user, segments, url, body, env }) {
         sets.push('notified_status = ?'); args.push(body.notified_status)
       }
       if (!sets.length) throw new HttpError(400, 'Nothing to update.')
+      await ensureResolvedAt(db)
       await db.execute({ sql: `UPDATE complaints SET ${sets.join(', ')} WHERE id = ?`, args: [...args, c] })
       return { ok: true }
     }

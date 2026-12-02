@@ -19,14 +19,52 @@ const store = {
 
 const EMPTY = { properties: [], rooms: [], complaints: [], calls: [], tenants: [], payments: [] }
 
+// ---- demo-mode copy of the server rule: a resolved complaint is kept for 7 days, then deleted ----
+const RESOLVED_KEEP_DAYS = 7
+const DAY_MS = 86400000
+
+// Removes resolved complaints older than 7 days. A resolved complaint with no clock yet (older saved demo data)
+// starts its 7 days now, the same as the server does on deploy.
+function cleanResolved(d) {
+  const now = Date.now()
+  const cutoff = now - RESOLVED_KEEP_DAYS * DAY_MS
+  const stamp = new Date(now).toISOString()
+  const complaints = (d.complaints || [])
+    .map((c) => (c.status === 'resolved' && !c.resolved_at ? { ...c, resolved_at: stamp } : c))
+    .filter((c) => !(c.status === 'resolved' && c.resolved_at && Date.parse(c.resolved_at) < cutoff))
+  return { ...d, complaints }
+}
+
+// Fresh demo data plus two resolved complaints, so the cleanup can be seen:
+// one resolved 8 days ago (disappears the next time the app is opened) and one resolved today (stays).
+function freshDemo() {
+  const d = buildDemoDb()
+  const pid = d.properties?.[0]?.id
+  if (!pid) return d
+  const now = Date.now()
+  const resolved = (who, message, category, daysAgo) => ({
+    id: uid(), property_id: pid, tenant_name: who, message, category, priority: 'low', kind: 'complaint', status: 'resolved',
+    created_at: new Date(now - (daysAgo + 1) * DAY_MS).toISOString(),
+    resolved_at: new Date(now - daysAgo * DAY_MS).toISOString(),
+  })
+  return {
+    ...d,
+    complaints: [
+      ...(d.complaints || []),
+      resolved('Test: resolved 8 days ago', 'Old resolved complaint. It should be deleted the next time the app opens.', 'Maintenance', 8),
+      resolved('Test: resolved today', 'Recently resolved complaint. It should stay for 7 days.', 'Cleaning', 0),
+    ],
+  }
+}
+
 function loadDemo() {
   try {
     const raw = store.get(DEMO_KEY)
-    if (raw) return JSON.parse(raw)
+    if (raw) return cleanResolved(JSON.parse(raw))
   } catch {
     /* ignore corrupted storage */
   }
-  return buildDemoDb()
+  return freshDemo()
 }
 
 export function DataProvider({ children }) {
@@ -311,7 +349,15 @@ export function DataProvider({ children }) {
     // ----- complaints -----
     setComplaintStatus(id, status) {
       mutate(
-        (d) => ({ ...d, complaints: d.complaints.map((c) => (c.id === id ? { ...c, status } : c)) }),
+        // the 7-day clock starts when a complaint becomes resolved and is cleared if it is reopened (the server does the same with triggers)
+        (d) => ({
+          ...d,
+          complaints: d.complaints.map((c) => {
+            if (c.id !== id) return c
+            if (status !== 'resolved') return { ...c, status, resolved_at: null }
+            return { ...c, status, resolved_at: c.status === 'resolved' && c.resolved_at ? c.resolved_at : new Date().toISOString() }
+          }),
+        }),
         () => api.setComplaintStatus(id, status)
       )
     },
@@ -352,7 +398,7 @@ export function DataProvider({ children }) {
     },
     async loadSample() {
       if (demo) {
-        setDb(buildDemoDb())
+        setDb(freshDemo())
         return
       }
       try {
@@ -364,7 +410,7 @@ export function DataProvider({ children }) {
     },
     resetDemo() {
       store.del(DEMO_KEY)
-      setDb(buildDemoDb())
+      setDb(freshDemo())
     },
     reload,
     selectProperty: setPropertyId,

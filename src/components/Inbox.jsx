@@ -75,7 +75,7 @@ function Complaints({ initialFilter }) {
                 </button>
               ))}
             </div>
-            <NotifyTenant complaint={c} phone={(row && row.tenant.whatsapp) || phone} pgName={property && property.name} onSent={markComplaintNotified} />
+            <NotifyTenant complaint={c} statusOnly />
             <ContactButtons phone={phone} whatsapp={row && row.tenant.whatsapp} onDetails={row ? () => setOpenTenantId(row.tenant.id) : undefined} />
           </div>
           )

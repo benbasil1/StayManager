@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { isSupabaseConfigured, supabase } from '../lib/supabase'
 import { usePrefs, setPref } from '../lib/prefs'
 import QRCode from 'qrcode'
-import { addStaff, getReportCode, loadStaff, removeStaff, resetReportCode, sendFeedback, setPropertyPhones } from '../lib/api'
+import { addStaff, getReportCode, loadStaff, removeStaff, resetReportCode, sendFeedback, setPropertyPhones, deleteAccount } from '../lib/api'
 import { posterHtml } from '../lib/poster'
 import { useData } from '../lib/store'
 import { alertsPref, browserAlertsSupported, setAlertsPref } from '../lib/notify'
@@ -509,6 +509,56 @@ function StaffManager() {
   )
 }
 
+// "Delete my account": permanently deletes the owner's account and everything in it.
+// Needs the email typed again and the password (Google / Apple accounts have none, so they leave it empty).
+function DeleteAccount({ auth }) {
+  const [open, setOpen] = useState(false)
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const mine = String(auth.session.email || '').trim().toLowerCase()
+
+  const close = () => { setOpen(false); setEmail(''); setPassword(''); setErr('') }
+  async function confirm(e) {
+    e.preventDefault()
+    if (busy || email.trim().toLowerCase() !== mine) return
+    setBusy(true); setErr('')
+    try {
+      await deleteAccount(email.trim(), password)
+      try { localStorage.removeItem('sm_property') } catch { /* ignore */ }
+      await auth.signOut() // the account is gone: back to the sign-in screen
+    } catch (e2) {
+      setErr(e2.message || 'Could not delete the account.')
+      setBusy(false)
+    }
+  }
+
+  if (!isSupabaseConfigured) return <><h3>Delete my account</h3><p className="muted">Demo mode has no account to delete.</p></>
+  return (
+    <>
+      <h3>Delete my account</h3>
+      {!open ? (
+        <>
+          <p className="muted">Permanently deletes your account and everything in it: all your PGs, rooms, tenants, rent payments, complaints, calls, uploaded files, and the logins of attenders who work only for you. Any paid time left on your subscription is lost. This cannot be undone.</p>
+          <button type="button" className="btn danger-ghost" onClick={() => setOpen(true)}><Icon name="trash" size={18} /> Delete my account</button>
+        </>
+      ) : (
+        <form className="login-form" style={{ marginTop: 0 }} onSubmit={confirm}>
+          <div className="notice err" style={{ marginBottom: 0 }}><strong>This deletes everything for good.</strong> There is no way to get it back.</div>
+          <label>Type your email to confirm<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder={mine} autoComplete="off" autoFocus /></label>
+          <label>Password <span className="muted">(leave empty if you sign in with Google or Apple)</span><input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" /></label>
+          {err && <div className="notice err" style={{ marginBottom: 0 }}>{err}</div>}
+          <div className="pg-actions">
+            <button type="button" className="btn ghost sm" onClick={close} disabled={busy}>Cancel</button>
+            <button className="btn danger-solid sm" disabled={busy || email.trim().toLowerCase() !== mine}>{busy ? 'Deleting…' : 'Delete everything'}</button>
+          </div>
+        </form>
+      )}
+    </>
+  )
+}
+
 export default function Settings({ auth }) {
   const prefs = usePrefs()
   return (
@@ -571,6 +621,10 @@ export default function Settings({ auth }) {
       <section className="card set-card">
         <h3>Sign out</h3>
         <button className="btn danger-ghost" onClick={auth.signOut}><Icon name="logout" size={18} /> Sign out</button>
+      </section>
+
+      <section className="card set-card">
+        <DeleteAccount auth={auth} />
       </section>
     </div>
   )

@@ -74,6 +74,9 @@ export const setComplaintNotified = (id, status) => call('PATCH', `/complaints/$
 
 export const loadSampleData = () => call('POST', '/seed')
 
+// permanently deletes the signed-in owner's account and ALL their data (the password is only needed if the account has one)
+export const deleteAccount = (email, password) => call('POST', '/account/delete', { email, password })
+
 export const sendFeedback = ({ kind, message }) => call('POST', '/feedback', { kind, message })
 
 // ----- files (ID photos, payment screenshots) stored in Turso -----

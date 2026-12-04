@@ -370,3 +370,17 @@ export async function billingRoute({ request, db, env, user, segments, body }) {
 
   throw new HttpError(404, 'Not found')
 }
+
+// ───────────── used by "Delete my account" (server/handler.js) ─────────────
+// Removes the owner's subscription, add-on and access codes. The payment records (amount + UPI transaction id) are
+// kept for your accounts, but lose the email, so nothing in them names the person any more.
+// (To delete them completely instead, change the last line to: DELETE FROM payment_claims WHERE user_id = ?)
+export function billingEraseStatements(userId) {
+  return [
+    { table: 'access_codes', sql: 'DELETE FROM access_codes WHERE user_id = ?', args: [userId] },
+    { table: 'subscriptions', sql: 'DELETE FROM subscriptions WHERE user_id = ?', args: [userId] },
+    { table: 'addons', sql: 'DELETE FROM addons WHERE user_id = ?', args: [userId] },
+    { table: 'redeem_fails', sql: 'DELETE FROM redeem_fails WHERE user_id = ?', args: [userId] },
+    { table: 'payment_claims', sql: "UPDATE payment_claims SET email = 'deleted-account' WHERE user_id = ?", args: [userId] },
+  ]
+}

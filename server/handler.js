@@ -6,8 +6,8 @@
 
 import { HttpError } from './errors.js'
 import { assistantRoute } from './assistant.js'
-import { authRoute, sendMail, mailReady, getUser as verifyLogin, createLogin, findLogin, loginExists, setLoginPassword, deleteLogin } from './auth.js'
-import { billingRoute, requirePaid } from './billing.js'
+import { authRoute, sendMail, mailReady, getUser as verifyLogin, createLogin, findLogin, loginExists, setLoginPassword, deleteLogin, confirmLogin, loginEraseStatements } from './auth.js'
+import { billingRoute, requirePaid, billingEraseStatements } from './billing.js'
 import { inviteRoute, sendStaffInvite, listPendingInvites, invitePropertyId, deleteInvite } from './invites.js'
 
 const CORS = {
@@ -1033,14 +1033,58 @@ async function deleteProperty(db, user, propertyId, confirmName) {
   if (!prop) throw FORBIDDEN()
   if (String(confirmName || '').trim().toLowerCase() !== String(prop.name).trim().toLowerCase()) throw bad('Type the PG name exactly to confirm.')
   const tables = new Set((await all(db, "SELECT name FROM sqlite_master WHERE type = 'table'")).map((r) => r.name))
+  await db.batch(propertyEraseStatements(tables, propertyId, user.id), 'write')
+  return { ok: true }
+}
+
+// The statements that delete one PG and everything inside it, children first. `tables` = the tables that exist.
+// Shared by "delete this PG" and "delete my account", so a table added later only has to be listed here.
+function propertyEraseStatements(tables, propertyId, ownerId) {
   const stmts = []
   for (const t of ['payments', 'bed_reservations', 'visits', 'calls', 'complaints', 'property_staff', 'files', 'staff_invites', 'tenants']) {
     if (tables.has(t)) stmts.push({ sql: `DELETE FROM ${t} WHERE property_id = ?`, args: [propertyId] })
   }
   stmts.push({ sql: 'DELETE FROM beds WHERE room_id IN (SELECT id FROM rooms WHERE property_id = ?)', args: [propertyId] })
   stmts.push({ sql: 'DELETE FROM rooms WHERE property_id = ?', args: [propertyId] })
-  stmts.push({ sql: 'DELETE FROM properties WHERE id = ? AND owner_id = ?', args: [propertyId, user.id] })
-  await db.batch(stmts, 'write')
+  stmts.push({ sql: 'DELETE FROM properties WHERE id = ? AND owner_id = ?', args: [propertyId, ownerId] })
+  return stmts
+}
+
+// "Delete my account" (owners only). Deletes every PG with its rooms, tenants, payments, complaints, calls and files,
+// the attenders who work nowhere else, the subscription records and finally the login, as ONE all-or-nothing batch.
+// The owner must type their email and, if the account has a password, the password. It runs before the paywall check,
+// so it also works after the free trial has ended (app stores require that).
+async function deleteAccount(db, user, body) {
+  if ((await role(db, user)) !== 'owner') throw FORBIDDEN()
+  if (String(body?.email || '').trim().toLowerCase() !== user.email) throw bad('Type your email address exactly to confirm.')
+  await confirmLogin(db, user, body?.password)
+
+  const tables = new Set((await all(db, "SELECT name FROM sqlite_master WHERE type = 'table'")).map((r) => r.name))
+  const stmts = []
+  // files and feedback that belong to the owner
+  stmts.push({ table: 'files', sql: 'DELETE FROM files WHERE owner_id = ?', args: [user.id] })
+  stmts.push({ table: 'feedback', sql: 'DELETE FROM feedback WHERE user_id = ?', args: [user.id] })
+  // every PG
+  for (const p of await all(db, 'SELECT id FROM properties WHERE owner_id = ?', [user.id])) {
+    stmts.push(...propertyEraseStatements(tables, p.id, user.id))
+  }
+  // attenders who worked only for this owner lose their login too (same rule as removing one attender)
+  const staff = await all(db, 'SELECT DISTINCT lower(s.email) AS email FROM property_staff s JOIN properties p ON p.id = s.property_id WHERE p.owner_id = ?', [user.id])
+  for (const s of staff) {
+    const login = await findLogin(db, s.email)
+    if (!login || login.id === user.id) continue
+    const elsewhere = await one(db, 'SELECT 1 AS ok FROM property_staff x JOIN properties p ON p.id = x.property_id WHERE lower(x.email) = ? AND p.owner_id <> ? LIMIT 1', [s.email, user.id])
+    const owns = await one(db, 'SELECT 1 AS ok FROM properties WHERE owner_id = ? LIMIT 1', [login.id])
+    if (!elsewhere && !owns) stmts.push(...loginEraseStatements(login.id, login.email))
+  }
+  // if this owner is also an attender at someone else's PG, take them off that list
+  stmts.push({ table: 'property_staff', sql: 'DELETE FROM property_staff WHERE lower(email) = ?', args: [user.email] })
+  stmts.push(...billingEraseStatements(user.id))
+  stmts.push(...loginEraseStatements(user.id, user.email)) // the login goes last
+  await db.batch(
+    stmts.filter((s) => !s.table || tables.has(s.table)).map(({ sql, args }) => ({ sql, args })),
+    'write'
+  )
   return { ok: true }
 }
 
@@ -1074,6 +1118,8 @@ export async function handle({ request, db, env = {}, getUser }) {
     const user = await getUser(request, env)
     // subscription: billing screens are always reachable; everything else needs a live trial or subscription (server-side, cannot be skipped)
     if (segments[0] === 'billing') return json(await billingRoute({ request, db, env, user, segments, body }))
+    // deleting your own account is always allowed, even after the free trial ended (so it sits before the paywall check)
+    if (segments[0] === 'account' && segments[1] === 'delete' && request.method === 'POST') return json(await deleteAccount(db, user, body))
     if (segments[0] !== 'role') await requirePaid(db, env, user)
     if (segments[0] === 'assistant' && request.method === 'POST') return json(await assistantRoute({ env, body }))
     const out = await route({ request, db, user, segments, url, body, env })

@@ -729,3 +729,33 @@ export async function deleteLogin(db, email) {
 
 // Shared with server/invites.js
 export { sendMail, mailReady, siteBase, session, sha256, b64u }
+
+// ───────────── used by "Delete my account" (server/handler.js) ─────────────
+// Checks the password before something that cannot be undone. Accounts that sign in with Google / Apple have no
+// password, so they pass. Wrong guesses are counted like wrong sign-in passwords, so a stolen session token alone
+// cannot be used to guess the password.
+export async function confirmLogin(db, user, password) {
+  await ensureTables(db)
+  const since = new Date(Date.now() - FAIL_WINDOW_MIN * 60000).toISOString()
+  const fails = await rowOf(db, 'SELECT COUNT(*) AS n FROM login_fails WHERE email = ? AND at > ?', [user.email, since])
+  if (Number(fails?.n) >= MAX_FAILS) throw new HttpError(429, `Too many wrong attempts. Try again in ${FAIL_WINDOW_MIN} minutes.`)
+  const u = await rowOf(db, 'SELECT password_hash FROM users WHERE id = ?', [user.id])
+  if (!u) throw new HttpError(401, 'Session expired. Please sign in again.')
+  if (u.password_hash === NO_PASSWORD) return
+  if (typeof password === 'string' && (await verifyPassword(password, u.password_hash))) return
+  await db.execute({ sql: 'INSERT INTO login_fails (email, at) VALUES (?,?)', args: [user.email, new Date().toISOString()] })
+  throw new HttpError(403, 'Password is incorrect.') // not 401: the app signs the user out on every 401
+}
+// The statements that remove one login and everything hanging off it (reset links, emailed codes, Google / Apple links).
+// Each names its table so the caller can skip a table that was never created.
+export function loginEraseStatements(userId, email) {
+  const mail = cleanEmail(email)
+  return [
+    { table: 'oauth_handoffs', sql: 'DELETE FROM oauth_handoffs WHERE user_id = ?', args: [userId] },
+    { table: 'oauth_accounts', sql: 'DELETE FROM oauth_accounts WHERE user_id = ?', args: [userId] },
+    { table: 'password_resets', sql: 'DELETE FROM password_resets WHERE user_id = ?', args: [userId] },
+    { table: 'email_codes', sql: 'DELETE FROM email_codes WHERE email = ?', args: [mail] },
+    { table: 'login_fails', sql: 'DELETE FROM login_fails WHERE email = ?', args: [mail] },
+    { table: 'users', sql: 'DELETE FROM users WHERE id = ?', args: [userId] },
+  ]
+}

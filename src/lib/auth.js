@@ -13,8 +13,14 @@ export function useAuth() {
       setReady(true)
       return
     }
+    // Use the saved display name when there is one; older accounts fall back to the first part of the email.
     const toSession = (s) =>
-      s ? { email: s.user.email, name: (s.user.email || 'Owner').split('@')[0].replace(/^./, (c) => c.toUpperCase()) } : null
+      s
+        ? {
+            email: s.user.email,
+            name: s.user.name || (s.user.email || 'Owner').split('@')[0].replace(/^./, (c) => c.toUpperCase()),
+          }
+        : null
     supabase.auth.getSession().then(({ data }) => {
       setSession(toSession(data.session))
       setReady(true)
@@ -47,6 +53,16 @@ export function useAuth() {
     if (error) throw error
   }, [])
 
+  // Saves a new display name. The top bar updates by itself when the saved session changes.
+  const updateName = useCallback(async (name) => {
+    if (!isSupabaseConfigured) {
+      setSession((s) => (s ? { ...s, name: String(name || '').trim() || s.name } : s))
+      return
+    }
+    const { error } = await supabase.auth.updateProfile({ name })
+    if (error) throw error
+  }, [])
+
   const signOut = useCallback(async () => {
     if (!isSupabaseConfigured) {
       localStorage.removeItem(DEMO_SESSION)
@@ -56,5 +72,5 @@ export function useAuth() {
     await supabase.auth.signOut()
   }, [])
 
-  return { session, ready, demoLogin, signIn, signUp, signOut, changePassword }
+  return { session, ready, demoLogin, signIn, signUp, signOut, changePassword, updateName }
 }

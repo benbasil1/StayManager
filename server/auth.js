@@ -140,6 +140,12 @@ async function ensureTables(db) {
     ],
     'write'
   )
+  // display name (added automatically; old accounts simply have no name until they set one)
+  for (const sql of ['ALTER TABLE users ADD COLUMN name TEXT', 'ALTER TABLE email_codes ADD COLUMN name TEXT']) {
+    try { await db.execute(sql) } catch (e) {
+      if (!/duplicate column/i.test(String(e?.message || e))) throw e
+    }
+  }
   ready = true
 }
 const rowOf = async (db, sql, args) => {
@@ -147,6 +153,7 @@ const rowOf = async (db, sql, args) => {
   return r.rows.length ? Object.fromEntries(r.columns.map((c, i) => [c, r.rows[0][i]])) : null
 }
 const cleanEmail = (e) => String(e || '').trim().toLowerCase()
+const cleanName = (n) => String(n ?? '').replace(/\s+/g, ' ').trim().slice(0, 60)
 const checkEmail = (e) => {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) || e.length > 200) throw new HttpError(400, 'Please enter a valid email address.')
 }
@@ -247,12 +254,12 @@ async function issueCode(db, env, email, purpose, passwordHash = null, why = '')
   await sendMail(env, email, m.subject, m.html, m.text)
 }
 
-// Checks a typed code, burning it on success. Returns the row (so callers can read password_hash).
+// Checks a typed code, burning it on success. Returns the row (so callers can read password_hash and name).
 async function checkCode(db, email, purpose, code) {
   const bad = () => new HttpError(400, 'That code is wrong or has expired. Tap “Send a new code” to try again.')
   const typed = String(code || '').replace(/\D/g, '')
   if (typed.length !== 6) throw bad()
-  const row = await rowOf(db, 'SELECT code_hash, password_hash, attempts, expires_at FROM email_codes WHERE email = ? AND purpose = ?', [email, purpose])
+  const row = await rowOf(db, 'SELECT code_hash, password_hash, name, attempts, expires_at FROM email_codes WHERE email = ? AND purpose = ?', [email, purpose])
   if (!row || row.expires_at < new Date().toISOString()) throw bad()
   if (Number(row.attempts) >= CODE_ATTEMPTS) {
     await db.execute({ sql: 'DELETE FROM email_codes WHERE email = ? AND purpose = ?', args: [email, purpose] })
@@ -268,7 +275,7 @@ async function checkCode(db, email, purpose, code) {
 
 async function session(user, env) {
   const { token, exp } = await signToken(user, env)
-  return { access_token: token, expires_at: exp, user: { id: user.id, email: user.email } }
+  return { access_token: token, expires_at: exp, user: { id: user.id, email: user.email, name: user.name || '' } }
 }
 
 // ───────────── OAuth helpers ─────────────
@@ -312,7 +319,7 @@ async function verifyIdToken(token, jwksUrl, audience, issuers) {
 }
 
 // Finds the StayManager user behind a provider account, creating or linking one as needed.
-async function userForOauth(db, provider, subject, email, emailVerified, onCreated) {
+async function userForOauth(db, provider, subject, email, emailVerified, onCreated, name = '') {
   const linked = await rowOf(db, 'SELECT user_id FROM oauth_accounts WHERE provider = ? AND subject = ?', [provider, subject])
   if (linked) {
     const u = await rowOf(db, 'SELECT id, email FROM users WHERE id = ?', [linked.user_id])
@@ -338,7 +345,7 @@ async function userForOauth(db, provider, subject, email, emailVerified, onCreat
   const user = { id: crypto.randomUUID(), email: mail }
   await db.batch(
     [
-      { sql: 'INSERT INTO users (id, email, password_hash) VALUES (?,?,?)', args: [user.id, user.email, NO_PASSWORD] },
+      { sql: 'INSERT INTO users (id, email, password_hash, name) VALUES (?,?,?,?)', args: [user.id, user.email, NO_PASSWORD, cleanName(name) || null] },
       { sql: 'INSERT OR IGNORE INTO oauth_accounts (provider, subject, user_id, created_at) VALUES (?,?,?,?)', args: [provider, subject, user.id, new Date().toISOString()] },
     ],
     'write'
@@ -390,7 +397,7 @@ async function appleClientSecret(env) {
 }
 
 // ───────────── routes ─────────────
-// /api/auth/signup/start | signup/verify | signin | forgot | reset
+// /api/auth/signup/start | signup/verify | signin | forgot | reset | profile
 // /api/auth/password/start | password/verify
 // /api/auth/google/start | google/callback | apple/start | apple/callback | oauth/exchange
 export async function authRoute({ request, db, env, segments, body }) {
@@ -470,7 +477,7 @@ export async function authRoute({ request, db, env, segments, body }) {
         'accounts.google.com',
         'https://accounts.google.com',
       ])
-      const user = await userForOauth(db, 'google', claims.sub, claims.email, claims.email_verified !== false && claims.email_verified !== 'false', (u) => sendWelcome(env, u.email, base))
+      const user = await userForOauth(db, 'google', claims.sub, claims.email, claims.email_verified !== false && claims.email_verified !== 'false', (u) => sendWelcome(env, u.email, base), claims.name)
       return redirect(await handoff(db, request, env, user))
     }
 
@@ -499,7 +506,7 @@ export async function authRoute({ request, db, env, segments, body }) {
       const h = await rowOf(db, 'SELECT user_id, expires_at FROM oauth_handoffs WHERE code_hash = ?', [await sha256(code)])
       if (!h || h.expires_at < new Date().toISOString()) throw new HttpError(400, 'That sign-in has expired. Please try again.')
       await db.execute({ sql: 'DELETE FROM oauth_handoffs WHERE code_hash = ?', args: [await sha256(code)] })
-      const u = await rowOf(db, 'SELECT id, email FROM users WHERE id = ?', [h.user_id])
+      const u = await rowOf(db, 'SELECT id, email, name FROM users WHERE id = ?', [h.user_id])
       if (!u) throw new HttpError(400, 'That account no longer exists.')
       return session(u, env)
     }
@@ -514,12 +521,21 @@ export async function authRoute({ request, db, env, segments, body }) {
     const h = await rowOf(db, 'SELECT user_id, expires_at FROM oauth_handoffs WHERE code_hash = ?', [await sha256(code)])
     if (!h || h.expires_at < new Date().toISOString()) throw new HttpError(400, 'That sign-in has expired. Please try again.')
     await db.execute({ sql: 'DELETE FROM oauth_handoffs WHERE code_hash = ?', args: [await sha256(code)] })
-    const u = await rowOf(db, 'SELECT id, email FROM users WHERE id = ?', [h.user_id])
+    const u = await rowOf(db, 'SELECT id, email, name FROM users WHERE id = ?', [h.user_id])
     if (!u) throw new HttpError(400, 'That account no longer exists.')
     return session(u, env)
   }
 
   if (request.method !== 'POST') throw new HttpError(404, 'Not found')
+
+  // ───────────── change the display name (signed in) ─────────────
+  if (what === 'profile') {
+    const user = await getUser(request, env)
+    const name = cleanName(body?.name)
+    if (!name) throw new HttpError(400, 'Please enter your name.')
+    await db.execute({ sql: 'UPDATE users SET name = ? WHERE id = ?', args: [name, user.id] })
+    return { ok: true, name }
+  }
 
   // ───────────── signup with an emailed code ─────────────
   if (what === 'signup' && sub === 'start') {
@@ -534,6 +550,8 @@ export async function authRoute({ request, db, env, segments, body }) {
     if (await rowOf(db, 'SELECT 1 AS ok FROM users WHERE email = ?', [email])) throw new HttpError(409, 'This email is already registered. Please sign in.')
     if (!mailReady(env)) throw new HttpError(503, 'Email is not set up on the server, so we cannot send your verification code. Ask the app admin.')
     await issueCode(db, env, email, 'signup', await hashPassword(body.password), 'Use this code to finish creating your StayManager account.')
+    // remember the typed name next to the code, so it is saved when the code is verified
+    await db.execute({ sql: "UPDATE email_codes SET name = ? WHERE email = ? AND purpose = 'signup'", args: [cleanName(body?.name) || null, email] })
     return { ok: true, email }
   }
 
@@ -543,10 +561,10 @@ export async function authRoute({ request, db, env, segments, body }) {
     const row = await checkCode(db, email, 'signup', body?.code)
     if (await rowOf(db, 'SELECT 1 AS ok FROM users WHERE email = ?', [email])) throw new HttpError(409, 'This email is already registered. Please sign in.')
     if (!row.password_hash) throw new HttpError(400, 'Your sign-up expired. Please start again.')
-    const user = { id: crypto.randomUUID(), email }
+    const user = { id: crypto.randomUUID(), email, name: cleanName(row.name) }
     await db.batch(
       [
-        { sql: 'INSERT INTO users (id, email, password_hash) VALUES (?,?,?)', args: [user.id, user.email, row.password_hash] },
+        { sql: 'INSERT INTO users (id, email, password_hash, name) VALUES (?,?,?,?)', args: [user.id, user.email, row.password_hash, user.name || null] },
         { sql: 'INSERT INTO login_fails (email, at) VALUES (?,?)', args: ['signup:' + env.__ip, new Date().toISOString()] },
       ],
       'write'
@@ -561,7 +579,7 @@ export async function authRoute({ request, db, env, segments, body }) {
     const since = new Date(Date.now() - FAIL_WINDOW_MIN * 60000).toISOString()
     const fails = await rowOf(db, 'SELECT COUNT(*) AS n FROM login_fails WHERE email = ? AND at > ?', [email, since])
     if (Number(fails?.n) >= MAX_FAILS) throw new HttpError(429, `Too many wrong attempts. Try again in ${FAIL_WINDOW_MIN} minutes.`)
-    const u = await rowOf(db, 'SELECT id, email, password_hash FROM users WHERE email = ?', [email])
+    const u = await rowOf(db, 'SELECT id, email, name, password_hash FROM users WHERE email = ?', [email])
     // always run the hash so a missing account takes as long as a wrong password
     const good = await verifyPassword(String(body?.password || ''), u?.password_hash || 'x.x')
     if (!u || !good) {
@@ -576,7 +594,7 @@ export async function authRoute({ request, db, env, segments, body }) {
       throw new HttpError(401, oauthOnly ? 'This account uses Google or Apple sign-in. Tap that button to sign in.' : 'Wrong email or password.')
     }
     await db.execute({ sql: 'DELETE FROM login_fails WHERE email = ?', args: [email] })
-    return session({ id: u.id, email: u.email }, env)
+    return session({ id: u.id, email: u.email, name: u.name }, env)
   }
 
   // "Forgot password": always answers the same way, so nobody can use it to find out who has an account.

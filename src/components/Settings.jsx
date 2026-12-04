@@ -52,6 +52,42 @@ function Seg({ value, options, onChange, label }) {
   )
 }
 
+// Lets the owner choose the name shown at the top of the app. Older accounts show the first part of their email until they do.
+function NameForm({ auth }) {
+  const [name, setName] = useState(auth.session.name || '')
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState({ type: '', text: '' })
+  useEffect(() => { setName(auth.session.name || '') }, [auth.session.name])
+  const unchanged = name.trim() === (auth.session.name || '')
+
+  async function save(e) {
+    e.preventDefault()
+    setMsg({ type: '', text: '' })
+    const n = name.trim()
+    if (!n) return setMsg({ type: 'err', text: 'Please enter your name.' })
+    setBusy(true)
+    try {
+      const { error } = await supabase.auth.updateProfile({ name: n })
+      if (error) throw error
+      setMsg({ type: 'ok', text: 'Name saved.' })
+    } catch (err) {
+      setMsg({ type: 'err', text: err.message || 'Could not save your name.' })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (!isSupabaseConfigured) return <p className="muted">Demo mode cannot save a name. Connect your server to use this.</p>
+
+  return (
+    <form className="login-form" style={{ marginTop: 0 }} onSubmit={save}>
+      <label>Your name (shown at the top)<input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} autoComplete="name" /></label>
+      {msg.text && <div className={'notice ' + msg.type} style={{ marginBottom: 0 }}>{msg.text}</div>}
+      <button className="btn primary" disabled={busy || unchanged || !name.trim()}>{busy ? 'Saving…' : 'Save name'}</button>
+    </form>
+  )
+}
+
 // Two-step change password: the server emails a code first, then you supply that code
 // with your current password and the new one.
 function PasswordForm({ auth }) {
@@ -520,6 +556,7 @@ export default function Settings({ auth }) {
         <div className="set-row">
           <div><p className="muted">Signed in as</p><strong>{auth.session.email}</strong></div>
         </div>
+        <NameForm auth={auth} />
         <button className="btn ghost" onClick={auth.signOut}><Icon name="switch" size={18} /> Switch account</button>
       </section>
 

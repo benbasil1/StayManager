@@ -78,8 +78,8 @@ const auth = {
   },
 
   // Sign-up is two steps now: this emails a 6-digit code, and signUpVerify creates the account.
-  async signUp({ email, password }) {
-    const { error } = await post('signup/start', { email, password })
+  async signUp({ email, password, name }) {
+    const { error } = await post('signup/start', { email, password, name })
     if (error) return { data: { user: null, session: null }, error }
     return { data: { user: null, session: null }, error: null, needsCode: true }
   },
@@ -96,6 +96,19 @@ const auth = {
     write(null)
     emit('SIGNED_OUT', null)
     return { error: null }
+  },
+
+  // Saves the display name on the server, then updates the saved session so the top bar can change straight away.
+  async updateProfile({ name }) {
+    const s = read()
+    if (!s) return { error: new Error('Not signed in') }
+    const { payload, error } = await post('profile', { name }, s.access_token)
+    if (error) return { error }
+    const remember = !!readFrom(window.localStorage)
+    const next = { ...s, user: { ...s.user, name: payload.name } }
+    write(next, remember)
+    emit('USER_UPDATED', next)
+    return { error: null, name: payload.name }
   },
 
   // Changing a password is two steps too: check the current password and email a code,

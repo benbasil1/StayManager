@@ -15,6 +15,17 @@ const FILTERS = [
 // The Dashboard may open the Inbox with an old filter name (open / in_progress). Map them to the new chips.
 const startFilter = (f) => (f === 'resolved' ? 'resolved' : !f || f === 'all' ? 'all' : 'not_resolved')
 
+// Resolved complaints are removed automatically this many days after they were resolved (the server does the deleting)
+const KEEP_DAYS = 7
+const DAY_MS = 86400000
+// Days left before a resolved complaint disappears (null if we do not know when it was resolved)
+function daysLeft(c) {
+  if (c.status !== 'resolved' || !c.resolved_at) return null
+  const left = KEEP_DAYS * DAY_MS - (Date.now() - new Date(c.resolved_at).getTime())
+  return Math.max(0, Math.ceil(left / DAY_MS))
+}
+const goneLabel = (d) => (d <= 1 ? 'Disappears within a day' : `Disappears in ${d} days`)
+
 const last10 = (v) => String(v || '').replace(/\D/g, '').slice(-10)
 
 // Find the tenant a complaint belongs to: by caller phone first, then by name (+ room number in the message).
@@ -42,6 +53,7 @@ const infoBadge = { ...badgeBase, background: 'rgba(255, 255, 255, 0.08)', color
 
 // Summary bar at the top of the list, and a notification bar when the attender resolves a complaint
 const barStyle = { display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', padding: '12px 16px', margin: '4px 0 14px', borderRadius: 14, background: 'rgba(255, 255, 255, 0.05)', fontSize: '0.9375rem' }
+const keepBarStyle = { padding: '12px 16px', margin: '4px 0 14px', borderRadius: 14, background: 'rgba(214, 158, 46, 0.16)', color: '#f0c36a', fontSize: '0.9375rem' }
 const noticeStyle = { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, width: '100%', padding: '12px 16px', margin: '4px 0 14px', borderRadius: 14, border: 0, textAlign: 'left', cursor: 'pointer', background: 'rgba(61, 139, 94, 0.22)', color: '#7fd3a0', fontSize: '0.9375rem', fontWeight: 600, fontFamily: 'inherit' }
 
 // Call / WhatsApp buttons so the owner can reach the tenant straight from a complaint.
@@ -63,6 +75,7 @@ function Complaints({ initialFilter }) {
   const openRow = openTenantId && tenantRows.find((r) => r.tenant.id === openTenantId)
   const resolvedCount = complaints.filter((c) => c.status === 'resolved').length
   const pendingCount = complaints.length - resolvedCount
+  const expiringSoon = complaints.filter((c) => { const d = daysLeft(c); return d !== null && d <= 1 }).length
 
   // Notification bar: shows when a complaint changes to Resolved while the owner has the Inbox open
   const [notice, setNotice] = useState('')
@@ -99,6 +112,12 @@ function Complaints({ initialFilter }) {
         <span style={pendingBadge}>{pendingCount} not resolved</span>
         <span style={resolvedBadge}>{resolvedCount} resolved</span>
       </div>
+      {resolvedCount > 0 && (
+        <div style={keepBarStyle} role="note">
+          Resolved complaints are removed automatically {KEEP_DAYS} days after they are resolved.
+          {expiringSoon > 0 && <strong> {expiringSoon} will disappear within a day.</strong>}
+        </div>
+      )}
       <div className="chips">
         {FILTERS.map((f) => (
           <button key={f.key} className={'chip' + (filter === f.key ? ' active' : '')} onClick={() => setFilter(f.key)}>
@@ -114,6 +133,7 @@ function Complaints({ initialFilter }) {
           const resolved = c.status === 'resolved'
           // "informed" = the tenant was told about the complaint's current status (the attender sends this message)
           const informed = c.notified_status === c.status
+          const left = daysLeft(c)
           return (
           <div className="item" key={c.id}>
             <div className="item-top">
@@ -126,6 +146,7 @@ function Complaints({ initialFilter }) {
             <div className="status-row">
               <span style={resolved ? resolvedBadge : pendingBadge}>{resolved ? 'Resolved' : 'Not resolved'}</span>
               {c.status !== 'open' && <span style={infoBadge}>{informed ? 'Tenant informed' : 'Tenant not informed'}</span>}
+              {left !== null && <span style={infoBadge}>{goneLabel(left)}</span>}
             </div>
             <ContactButtons phone={phone} whatsapp={row && row.tenant.whatsapp} onDetails={row ? () => setOpenTenantId(row.tenant.id) : undefined} />
           </div>

@@ -291,6 +291,30 @@ async function ensureNotifyColumn(db) {
   notifyReady = true
 }
 
+// "Resolved on" date. Resolved complaints are removed automatically 7 days after they were resolved.
+const RESOLVED_KEEP_DAYS = 7
+let resolvedReady = false
+async function ensureResolvedColumn(db) {
+  if (resolvedReady) return
+  try { await db.execute('ALTER TABLE complaints ADD COLUMN resolved_at TEXT') } catch (e) {
+    if (!/duplicate column/i.test(String(e?.message || e))) throw e
+  }
+  // complaints that were already resolved before this existed start their 7 days today, so nothing is deleted by surprise
+  await db.execute({ sql: "UPDATE complaints SET resolved_at = ? WHERE status = 'resolved' AND resolved_at IS NULL", args: [new Date().toISOString()] })
+  resolvedReady = true
+}
+// Runs when the owner or attender loads their data (at most once every 5 minutes). A failure here never blocks loading.
+let lastCleanup = 0
+async function deleteOldResolved(db) {
+  if (Date.now() - lastCleanup < 5 * 60000) return
+  lastCleanup = Date.now()
+  try {
+    await ensureResolvedColumn(db)
+    const cutoff = new Date(Date.now() - RESOLVED_KEEP_DAYS * 86400000).toISOString()
+    await db.execute({ sql: "DELETE FROM complaints WHERE status = 'resolved' AND resolved_at IS NOT NULL AND resolved_at < ?", args: [cutoff] })
+  } catch (e) { console.error('resolved cleanup skipped:', String(e?.message || e)) }
+}
+
 // ───────────── handlers ─────────────
 async function loadProperties(db, user) {
   await ensureWaColumns(db)
@@ -316,6 +340,8 @@ async function pulse(db, user, propertyId) {
 async function loadPropertyData(db, user, propertyId) {
   await requireOwner(db, user, propertyId)
   await ensureWaColumns(db)
+  await deleteOldResolved(db)
+  await ensureResolvedColumn(db)
   const q = (sql) => ({ sql, args: [propertyId] })
   const res = await db.batch(
     [
@@ -358,6 +384,7 @@ async function requireCanOwn(db, user) {
 
 async function staffLoad(db, user) {
   if (!user.email) return { properties: [], complaints: [], calls: [], contacts: [] }
+  await deleteOldResolved(db)
   const mine = `SELECT DISTINCT p.id FROM properties p JOIN property_staff s ON s.property_id = p.id WHERE lower(s.email) = ?`
   const [properties, complaints, calls, contacts] = await Promise.all([
     all(db, `SELECT DISTINCT p.id, p.name FROM properties p JOIN property_staff s ON s.property_id = p.id WHERE lower(s.email) = ? ORDER BY p.name`, [user.email]),
@@ -874,7 +901,10 @@ async function route({ request, db, user, segments, url, body, env }) {
       const args = []
       if (body?.status !== undefined) {
         if (!['open', 'in_progress', 'resolved'].includes(body.status)) throw new HttpError(400, 'Invalid status')
+        await ensureResolvedColumn(db)
         sets.push('status = ?'); args.push(body.status)
+        // resolved: remember the day (kept if it was already resolved); any other status clears it, so a reopened complaint is never deleted
+        sets.push("resolved_at = CASE WHEN ? = 'resolved' THEN COALESCE(resolved_at, ?) ELSE NULL END"); args.push(body.status, new Date().toISOString())
       }
       if (body?.notified_status !== undefined) {
         if (!['in_progress', 'resolved'].includes(body.notified_status)) throw new HttpError(400, 'Invalid status')

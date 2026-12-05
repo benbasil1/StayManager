@@ -13,6 +13,7 @@ export default function Login({ auth }) {
   const [code, setCode] = useState('')
   const [codeFor, setCodeFor] = useState('')
   const [showPw, setShowPw] = useState(false)
+  const [fullName, setFullName] = useState('')
   const [cooldown, setCooldown] = useState(0)
 
   // The server sends failed Google/Apple sign-ins back here as /#/login?error=...
@@ -84,7 +85,7 @@ export default function Login({ auth }) {
 
   // Step 1 of sign-up: email the 6-digit code, then show the code screen.
   async function sendCode() {
-    const { error, needsCode } = await supabase.auth.signUp({ email: email.trim(), password })
+    const { error, needsCode } = await supabase.auth.signUp({ email: email.trim(), password, name: fullName.trim() })
     if (error) throw error
     if (needsCode) { setCodeFor(email.trim()); setCode(''); setCooldown(30) }
   }
@@ -151,6 +152,9 @@ export default function Login({ auth }) {
               </>
             )}
             <form onSubmit={submit} className="login-form" style={{ marginTop: 0 }}>
+              {mode === 'signup' && (
+                <label>Your name<input type="text" required maxLength={60} value={fullName} onChange={(e) => setFullName(e.target.value)} autoComplete="name" /></label>
+              )}
               <label>Email<input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" autoCapitalize="none" autoCorrect="off" spellCheck={false} /></label>
               {mode !== 'forgot' && (
                 <label>{mode === 'signup' ? 'Password (at least 8 characters)' : 'Password'}

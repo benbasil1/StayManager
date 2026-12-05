@@ -843,8 +843,9 @@ async function route({ request, db, user, segments, url, body, env }) {
 
   if (a === 'complaints' && b && method === 'PATCH') {
     await requireOwnerOfRow(db, user, 'complaints', b)
+    // Owners only see whether a complaint is resolved. Only the attender changes the status.
+    if (body?.status !== undefined) throw new HttpError(403, 'Only the attender can change a complaint status.')
     const patch = pick(body, PATCH_COLS.complaints)
-    oneOf(patch, 'status', ['open', 'in_progress', 'resolved'], 'Status')
     oneOf(patch, 'notified_status', ['in_progress', 'resolved'], 'Notified status')
     if (!Object.keys(patch).length) throw bad('Nothing to update.')
     await ensureNotifyColumn(db)

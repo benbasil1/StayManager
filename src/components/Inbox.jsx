@@ -1,11 +1,19 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useData } from '../lib/store'
 import TenantDrawer from './TenantDrawer'
 import Icon from './Icon'
-import NotifyTenant from './NotifyTenant'
-import { fmtDate, fmtDateTime, fmtDuration, intentLabel, kindLabel, statusLabel, waLink } from '../lib/utils'
+import { fmtDate, fmtDateTime, fmtDuration, intentLabel, kindLabel, waLink } from '../lib/utils'
 
-const FILTERS = ['all', 'open', 'in_progress', 'resolved']
+// Owner view: the owner only needs to know whether a complaint is resolved or not.
+// The attender (StaffApp.jsx) is the only one who changes a complaint's status.
+const FILTERS = [
+  { key: 'all', label: 'All' },
+  { key: 'not_resolved', label: 'Not resolved' },
+  { key: 'resolved', label: 'Resolved' },
+]
+
+// The Dashboard may open the Inbox with an old filter name (open / in_progress). Map them to the new chips.
+const startFilter = (f) => (f === 'resolved' ? 'resolved' : !f || f === 'all' ? 'all' : 'not_resolved')
 
 const last10 = (v) => String(v || '').replace(/\D/g, '').slice(-10)
 
@@ -26,9 +34,19 @@ function findTenantRow(c, tenantRows) {
 
 const pillStyle = { padding: '9px 16px', fontSize: '0.875rem' }
 
+// Read-only badges (no buttons, so the owner cannot change anything here)
+const badgeBase = { display: 'inline-block', padding: '5px 12px', borderRadius: 999, fontSize: '0.8125rem', fontWeight: 600 }
+const resolvedBadge = { ...badgeBase, background: 'rgba(61, 139, 94, 0.22)', color: '#7fd3a0' }
+const pendingBadge = { ...badgeBase, background: 'rgba(214, 158, 46, 0.22)', color: '#f0c36a' }
+const infoBadge = { ...badgeBase, background: 'rgba(255, 255, 255, 0.08)', color: 'inherit', fontWeight: 500 }
+
+// Summary bar at the top of the list, and a notification bar when the attender resolves a complaint
+const barStyle = { display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', padding: '12px 16px', margin: '4px 0 14px', borderRadius: 14, background: 'rgba(255, 255, 255, 0.05)', fontSize: '0.9375rem' }
+const noticeStyle = { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, width: '100%', padding: '12px 16px', margin: '4px 0 14px', borderRadius: 14, border: 0, textAlign: 'left', cursor: 'pointer', background: 'rgba(61, 139, 94, 0.22)', color: '#7fd3a0', fontSize: '0.9375rem', fontWeight: 600, fontFamily: 'inherit' }
+
 // Call / WhatsApp buttons so the owner can reach the tenant straight from a complaint.
 function ContactButtons({ phone, whatsapp, onDetails }) {
-  if (!phone && !onDetails) return null
+  if (!phone && !onDetails) return <p className="meta">No phone number saved for this complaint, so Call and WhatsApp are not available.</p>
   return (
     <div className="status-row">
       {phone && <a className="act wa" style={pillStyle} href={`tel:${phone}`}><Icon name="phone" size={16} /> Call</a>}
@@ -39,18 +57,52 @@ function ContactButtons({ phone, whatsapp, onDetails }) {
 }
 
 function Complaints({ initialFilter }) {
-  const { complaints, setComplaintStatus, markComplaintNotified, tenantRows, property } = useData()
-  const [filter, setFilter] = useState(initialFilter)
+  const { complaints, tenantRows } = useData()
+  const [filter, setFilter] = useState(startFilter(initialFilter))
   const [openTenantId, setOpenTenantId] = useState(null)
   const openRow = openTenantId && tenantRows.find((r) => r.tenant.id === openTenantId)
-  const list = complaints.filter((c) => filter === 'all' || c.status === filter)
+  const resolvedCount = complaints.filter((c) => c.status === 'resolved').length
+  const pendingCount = complaints.length - resolvedCount
+
+  // Notification bar: shows when a complaint changes to Resolved while the owner has the Inbox open
+  const [notice, setNotice] = useState('')
+  const prevStatus = useRef(null)
+  useEffect(() => {
+    const now = {}
+    complaints.forEach((c) => { now[c.id] = c.status })
+    if (prevStatus.current) {
+      const done = complaints.filter((c) => c.status === 'resolved' && prevStatus.current[c.id] && prevStatus.current[c.id] !== 'resolved')
+      if (done.length === 1) setNotice(`${done[0].tenant_name}'s complaint was marked Resolved.`)
+      else if (done.length > 1) setNotice(`${done.length} complaints were marked Resolved.`)
+    }
+    prevStatus.current = now
+  }, [complaints])
+  useEffect(() => {
+    if (!notice) return undefined
+    const t = setTimeout(() => setNotice(''), 8000)
+    return () => clearTimeout(t)
+  }, [notice])
+
+  const list = complaints.filter(
+    (c) => filter === 'all' || (filter === 'resolved' ? c.status === 'resolved' : c.status !== 'resolved')
+  )
 
   return (
     <>
+      {notice && (
+        <button type="button" style={noticeStyle} onClick={() => setNotice('')}>
+          <span>✓ {notice}</span>
+          <span style={{ fontWeight: 400, opacity: 0.8 }}>Dismiss</span>
+        </button>
+      )}
+      <div style={barStyle} role="status">
+        <span style={pendingBadge}>{pendingCount} not resolved</span>
+        <span style={resolvedBadge}>{resolvedCount} resolved</span>
+      </div>
       <div className="chips">
         {FILTERS.map((f) => (
-          <button key={f} className={'chip' + (filter === f ? ' active' : '')} onClick={() => setFilter(f)}>
-            {f === 'all' ? 'All' : statusLabel[f]}
+          <button key={f.key} className={'chip' + (filter === f.key ? ' active' : '')} onClick={() => setFilter(f.key)}>
+            {f.label}
           </button>
         ))}
       </div>
@@ -59,6 +111,9 @@ function Complaints({ initialFilter }) {
         {list.map((c) => {
           const row = findTenantRow(c, tenantRows)
           const phone = (row && row.tenant.phone) || c.caller_phone
+          const resolved = c.status === 'resolved'
+          // "informed" = the tenant was told about the complaint's current status (the attender sends this message)
+          const informed = c.notified_status === c.status
           return (
           <div className="item" key={c.id}>
             <div className="item-top">
@@ -69,13 +124,9 @@ function Complaints({ initialFilter }) {
             <p>{c.message}</p>
             <p className="meta">{c.category} • {c.priority.charAt(0).toUpperCase() + c.priority.slice(1)} • {fmtDate(c.created_at)}</p>
             <div className="status-row">
-              {['open', 'in_progress', 'resolved'].map((s) => (
-                <button key={s} className={'status' + (c.status === s ? ' active' : '')} onClick={() => setComplaintStatus(c.id, s)}>
-                  {statusLabel[s]}
-                </button>
-              ))}
+              <span style={resolved ? resolvedBadge : pendingBadge}>{resolved ? 'Resolved' : 'Not resolved'}</span>
+              {c.status !== 'open' && <span style={infoBadge}>{informed ? 'Tenant informed' : 'Tenant not informed'}</span>}
             </div>
-            <NotifyTenant complaint={c} phone={(row && row.tenant.whatsapp) || phone} pgName={property && property.name} onSent={markComplaintNotified} />
             <ContactButtons phone={phone} whatsapp={row && row.tenant.whatsapp} onDetails={row ? () => setOpenTenantId(row.tenant.id) : undefined} />
           </div>
           )

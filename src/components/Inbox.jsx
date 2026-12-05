@@ -4,20 +4,13 @@ import TenantDrawer from './TenantDrawer'
 import Icon from './Icon'
 import { fmtDate, fmtDateTime, fmtDuration, intentLabel, kindLabel, waLink } from '../lib/utils'
 
-// Owner view: the owner only needs to know whether a complaint is resolved or not.
+// Owner view: read-only. The owner is told whether each complaint is resolved or not, as a message.
 // The attender (StaffApp.jsx) is the only one who changes a complaint's status.
-const FILTERS = [
-  { key: 'all', label: 'All' },
-  { key: 'not_resolved', label: 'Not resolved' },
-  { key: 'resolved', label: 'Resolved' },
-]
-
-// The Dashboard may open the Inbox with an old filter name (open / in_progress). Map them to the new chips.
-const startFilter = (f) => (f === 'resolved' ? 'resolved' : !f || f === 'all' ? 'all' : 'not_resolved')
 
 // Resolved complaints are removed automatically this many days after they were resolved (the server does the deleting)
 const KEEP_DAYS = 7
 const DAY_MS = 86400000
+const HOUR_MS = 3600000
 // Days left before a resolved complaint disappears (null if we do not know when it was resolved)
 function daysLeft(c) {
   if (c.status !== 'resolved' || !c.resolved_at) return null
@@ -25,6 +18,25 @@ function daysLeft(c) {
   return Math.max(0, Math.ceil(left / DAY_MS))
 }
 const goneLabel = (d) => (d <= 1 ? 'Disappears within a day' : `Disappears in ${d} days`)
+
+// "2:15 PM"
+const timeOf = (ts) => new Date(ts).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true }).toUpperCase()
+// "today at 2:15 PM", "yesterday at 9:40 AM", or "on 4/12/2026 at 9:40 AM"
+function whenLabel(ts) {
+  const d = new Date(ts)
+  const startOfDay = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime()
+  const diffDays = Math.round((startOfDay(new Date()) - startOfDay(d)) / DAY_MS)
+  if (diffDays === 0) return `today at ${timeOf(ts)}`
+  if (diffDays === 1) return `yesterday at ${timeOf(ts)}`
+  return `on ${fmtDate(ts)} at ${timeOf(ts)}`
+}
+// "under an hour", "3 hours", "2 days"
+function spanLabel(ms) {
+  if (ms < HOUR_MS) return 'under an hour'
+  if (ms < DAY_MS) { const h = Math.round(ms / HOUR_MS); return `${h} hour${h === 1 ? '' : 's'}` }
+  const d = Math.floor(ms / DAY_MS)
+  return `${d} day${d === 1 ? '' : 's'}`
+}
 
 const last10 = (v) => String(v || '').replace(/\D/g, '').slice(-10)
 
@@ -56,6 +68,21 @@ const barStyle = { display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'cent
 const keepBarStyle = { padding: '12px 16px', margin: '4px 0 14px', borderRadius: 14, background: 'rgba(214, 158, 46, 0.16)', color: '#f0c36a', fontSize: '0.9375rem' }
 const noticeStyle = { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, width: '100%', padding: '12px 16px', margin: '4px 0 14px', borderRadius: 14, border: 0, textAlign: 'left', cursor: 'pointer', background: 'rgba(61, 139, 94, 0.22)', color: '#7fd3a0', fontSize: '0.9375rem', fontWeight: 600, fontFamily: 'inherit' }
 
+// Status message box shown on every complaint (plain text, not a button)
+const messageBase = { display: 'flex', gap: 10, alignItems: 'flex-start', padding: '10px 14px', margin: '8px 0', borderRadius: 12, fontSize: '0.9375rem', lineHeight: 1.45 }
+const messageResolved = { ...messageBase, background: 'rgba(61, 139, 94, 0.14)', color: '#7fd3a0' }
+const messagePending = { ...messageBase, background: 'rgba(214, 158, 46, 0.14)', color: '#f0c36a' }
+
+// Small status icon: green tick = resolved, amber clock = pending (not clickable)
+function StatusIcon({ resolved }) {
+  const common = { width: 20, height: 20, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true, style: { flexShrink: 0, marginTop: 1 } }
+  return resolved ? (
+    <svg {...common}><circle cx="12" cy="12" r="9" /><path d="M8 12.5l2.7 2.7L16 9.8" /></svg>
+  ) : (
+    <svg {...common}><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
+  )
+}
+
 // Call / WhatsApp buttons so the owner can reach the tenant straight from a complaint.
 function ContactButtons({ phone, whatsapp, onDetails }) {
   if (!phone && !onDetails) return <p className="meta">No phone number saved for this complaint, so Call and WhatsApp are not available.</p>
@@ -68,9 +95,20 @@ function ContactButtons({ phone, whatsapp, onDetails }) {
   )
 }
 
-function Complaints({ initialFilter }) {
+// The message the owner reads for each complaint
+function statusMessage(c) {
+  if (c.status === 'resolved') {
+    const who = c.resolved_by ? `${c.resolved_by} (attender)` : 'the attender'
+    if (!c.resolved_at) return `Good news, this complaint is resolved by ${who}.`
+    const took = c.created_at ? `, fixed in ${spanLabel(new Date(c.resolved_at) - new Date(c.created_at))}` : ''
+    return `Good news, this complaint is resolved. Resolved by ${who} ${whenLabel(c.resolved_at)}${took}.`
+  }
+  const waiting = c.created_at ? ` Pending for ${spanLabel(Date.now() - new Date(c.created_at).getTime())}.` : ''
+  return `Not resolved yet.${waiting}`
+}
+
+function Complaints() {
   const { complaints, tenantRows } = useData()
-  const [filter, setFilter] = useState(startFilter(initialFilter))
   const [openTenantId, setOpenTenantId] = useState(null)
   const openRow = openTenantId && tenantRows.find((r) => r.tenant.id === openTenantId)
   const resolvedCount = complaints.filter((c) => c.status === 'resolved').length
@@ -96,9 +134,8 @@ function Complaints({ initialFilter }) {
     return () => clearTimeout(t)
   }, [notice])
 
-  const list = complaints.filter(
-    (c) => filter === 'all' || (filter === 'resolved' ? c.status === 'resolved' : c.status !== 'resolved')
-  )
+  // No filter buttons any more: everything is listed, with the not-resolved ones first so they are seen first
+  const list = [...complaints].sort((a, b) => (a.status === 'resolved') - (b.status === 'resolved'))
 
   return (
     <>
@@ -118,13 +155,6 @@ function Complaints({ initialFilter }) {
           {expiringSoon > 0 && <strong> {expiringSoon} will disappear within a day.</strong>}
         </div>
       )}
-      <div className="chips">
-        {FILTERS.map((f) => (
-          <button key={f.key} className={'chip' + (filter === f.key ? ' active' : '')} onClick={() => setFilter(f.key)}>
-            {f.label}
-          </button>
-        ))}
-      </div>
       <div className="list">
         {list.length === 0 && <div className="empty">Nothing here. Complaints appear when tenants scan your QR code (Settings) or your voice agent logs them.</div>}
         {list.map((c) => {
@@ -134,20 +164,26 @@ function Complaints({ initialFilter }) {
           // "informed" = the tenant was told about the complaint's current status (the attender sends this message)
           const informed = c.notified_status === c.status
           const left = daysLeft(c)
+          const roomNo = row ? row.room.room_no : (String(c.message || '').match(/\(Room\s+([^)]+)\)/i) || [])[1]
           return (
           <div className="item" key={c.id}>
             <div className="item-top">
               <span className={'dot ' + (c.priority === 'high' ? 'dot-red' : 'dot-orange')} />
-              <strong>{c.tenant_name}</strong>
+              <strong>{roomNo ? `Room ${String(roomNo).trim()} · ` : ''}{c.tenant_name}</strong>
               <span className="tag">{kindLabel[c.kind] || c.kind}</span>
             </div>
             <p>{c.message}</p>
             <p className="meta">{c.category} • {c.priority.charAt(0).toUpperCase() + c.priority.slice(1)} • {fmtDate(c.created_at)}</p>
-            <div className="status-row">
-              <span style={resolved ? resolvedBadge : pendingBadge}>{resolved ? 'Resolved' : 'Not resolved'}</span>
-              {c.status !== 'open' && <span style={infoBadge}>{informed ? 'Tenant informed' : 'Tenant not informed'}</span>}
-              {left !== null && <span style={infoBadge}>{goneLabel(left)}</span>}
+            <div style={resolved ? messageResolved : messagePending} role="status">
+              <StatusIcon resolved={resolved} />
+              <span>{statusMessage(c)}</span>
             </div>
+            {(c.status !== 'open' && !informed) || left !== null ? (
+              <div className="status-row">
+                {c.status !== 'open' && !informed && <span style={pendingBadge}>Tenant not informed yet</span>}
+                {left !== null && <span style={infoBadge}>{goneLabel(left)}</span>}
+              </div>
+            ) : null}
             <ContactButtons phone={phone} whatsapp={row && row.tenant.whatsapp} onDetails={row ? () => setOpenTenantId(row.tenant.id) : undefined} />
           </div>
           )
@@ -181,7 +217,8 @@ function Calls() {
   )
 }
 
-export default function Inbox({ tab, setTab, complaintFilter }) {
+// complaintFilter is still accepted (the Dashboard may pass it) but is no longer used, since the filter buttons are gone
+export default function Inbox({ tab, setTab }) {
   return (
     <div className="inbox-page">
       <h2 className="page-title">Inbox</h2>
@@ -189,7 +226,7 @@ export default function Inbox({ tab, setTab, complaintFilter }) {
         <button className={tab === 'complaints' ? 'active' : ''} onClick={() => setTab('complaints')}>Complaints</button>
         <button className={tab === 'calls' ? 'active' : ''} onClick={() => setTab('calls')}>Calls</button>
       </div>
-      {tab === 'complaints' ? <Complaints key={complaintFilter} initialFilter={complaintFilter} /> : <Calls />}
+      {tab === 'complaints' ? <Complaints /> : <Calls />}
     </div>
   )
 }

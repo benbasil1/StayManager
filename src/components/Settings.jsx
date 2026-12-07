@@ -315,6 +315,12 @@ function ContactCard() {
   async function save(e) {
     e.preventDefault()
     setMsg({ type: '', text: '' })
+    // Check each box here first, so the message names the right number (the server checks the owner box first).
+    const bad = (v) => digits(v) && !/^[6-9]\d{9}$/.test(digits(v))
+    const hint = 'must be a 10-digit mobile number starting with 6, 7, 8 or 9.'
+    if (!digits(attender)) { setMsg({ type: 'err', text: 'Attender number is required. Enter it to be able to print the QR poster.' }); return }
+    if (bad(attender)) { setMsg({ type: 'err', text: 'Attender number ' + hint }); return }
+    if (bad(owner)) { setMsg({ type: 'err', text: 'Owner number ' + hint + ' Or leave it empty.' }); return }
     setBusy(true)
     try {
       await setPropertyPhones(pid, owner, attender)
@@ -328,14 +334,14 @@ function ContactCard() {
     <>
       <SectionHead
         title="Contact numbers (for the QR poster)"
-        info={<p className="muted">These two numbers are printed on the QR poster under “Urgent? Call us directly”, so tenants can phone you or your attender. Leave a box empty to leave that number off the poster.</p>}
+        info={<p className="muted">These two numbers are printed on the QR poster under “Urgent? Call us directly”, so tenants can phone you or your attender. The attender number is required before you can print the poster. The owner number is optional: leave it empty to leave it off the poster.</p>}
       />
       {demo ? (
         <p className="muted">Demo mode cannot save numbers. Connect your server to use this.</p>
       ) : (
         <form className="login-form" style={{ marginTop: 0 }} onSubmit={save}>
-          <label>Owner number<input type="tel" inputMode="numeric" value={owner} onChange={(e) => setOwner(e.target.value)} placeholder="10-digit mobile number" autoComplete="off" /></label>
-          <label>Attender number<input type="tel" inputMode="numeric" value={attender} onChange={(e) => setAttender(e.target.value)} placeholder="10-digit mobile number" autoComplete="off" /></label>
+          <label>Attender number (required for the poster)<input type="tel" inputMode="numeric" value={attender} onChange={(e) => setAttender(e.target.value)} placeholder="10-digit mobile number" autoComplete="off" /></label>
+          <label>Owner number (optional)<input type="tel" inputMode="numeric" value={owner} onChange={(e) => setOwner(e.target.value)} placeholder="10-digit mobile number" autoComplete="off" /></label>
           {msg.text && <div className={'notice ' + msg.type} style={{ marginBottom: 0 }}>{msg.text}</div>}
           <button className="btn primary" disabled={busy || unchanged}>{busy ? 'Saving…' : 'Save numbers'}</button>
         </form>
@@ -373,10 +379,14 @@ function QrCard() {
     )
   }
 
+  // Printing needs a saved, valid attender number (the owner number stays optional).
+  const hasAttender = /^[6-9]\d{9}$/.test(String((property && property.attender_phone) || '').replace(/\D/g, '').slice(-10))
+
   function print() {
+    if (!hasAttender) { setMsg('Save the attender number first (Contact numbers card above), then print the QR.'); return }
     const w = window.open('', '_blank')
     if (!w) { setMsg('Your browser blocked the print window. Allow pop-ups for this site and try again.'); return }
-    w.document.write(posterHtml({ name: property.name, qrImage: img, link: url, ownerPhone: property.owner_phone, attenderPhone: property.attenderPhone }))
+    w.document.write(posterHtml({ name: property.name, qrImage: img, link: url, ownerPhone: property.owner_phone, attenderPhone: property.attender_phone }))
     w.document.close() // the poster prints itself once its fonts have loaded
   }
 
@@ -389,10 +399,10 @@ function QrCard() {
       {img && <img src={img} alt="Complaint QR code" style={{ width: 220, height: 220, borderRadius: 12, background: '#fff' }} />}
       {msg && <div className="notice err">{msg}</div>}
       <div className="status-row">
-        <button type="button" className="btn primary" onClick={print} disabled={!img}>Print QR</button>
+        <button type="button" className="btn primary" onClick={print} disabled={!img || !hasAttender} title={!hasAttender ? 'Save the attender number first' : ''}>Print QR</button>
         <button type="button" className="btn ghost" onClick={() => { if (window.confirm('Make a new QR? The old printed QR will stop working.')) make(true) }}>New QR code</button>
       </div>
-      {!(property.owner_phone || property.attender_phone) && <p className="muted">Tip: add the owner and attender numbers in the card above so people can call you directly from the poster.</p>}
+      {!hasAttender && <p className="muted">Save an attender number in the “Contact numbers” card above to enable Print QR. Tenants will call it from the poster.</p>}
       {url && <p className="muted" style={{ wordBreak: 'break-all' }}>{url}</p>}
     </>
   )

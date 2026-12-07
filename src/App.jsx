@@ -143,7 +143,6 @@ function Shell({ auth }) {
       <main className="main">
         <header className="topbar">
           <div>
-            <p className="muted">Hello, {auth.session.name}</p>
             <div className="pg-select">
               {data.properties.length > 1 ? (
                 <PgSwitcher properties={data.properties} value={data.propertyId} onChange={data.selectProperty} />

@@ -59,19 +59,19 @@ const pillStyle = { padding: '9px 16px', fontSize: '0.875rem' }
 
 // Read-only badges (no buttons, so the owner cannot change anything here)
 const badgeBase = { display: 'inline-block', padding: '5px 12px', borderRadius: 999, fontSize: '0.8125rem', fontWeight: 600 }
-const resolvedBadge = { ...badgeBase, background: 'rgba(61, 139, 94, 0.22)', color: '#7fd3a0' }
-const pendingBadge = { ...badgeBase, background: 'rgba(214, 158, 46, 0.22)', color: '#f0c36a' }
-const infoBadge = { ...badgeBase, background: 'rgba(255, 255, 255, 0.08)', color: 'inherit', fontWeight: 500 }
+const resolvedBadge = { ...badgeBase, background: 'var(--ok-bg)', color: 'var(--ok-ink)' }
+const pendingBadge = { ...badgeBase, background: 'var(--warn-bg)', color: 'var(--warn-ink)' }
+const infoBadge = { ...badgeBase, background: 'var(--tint)', color: 'inherit', fontWeight: 500 }
 
 // Summary bar at the top of the list, and a notification bar when the attender resolves a complaint
-const barStyle = { display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', padding: '12px 16px', margin: '4px 0 14px', borderRadius: 14, background: 'rgba(255, 255, 255, 0.05)', fontSize: '0.9375rem' }
-const keepBarStyle = { padding: '12px 16px', margin: '4px 0 14px', borderRadius: 14, background: 'rgba(214, 158, 46, 0.16)', color: '#f0c36a', fontSize: '0.9375rem' }
-const noticeStyle = { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, width: '100%', padding: '12px 16px', margin: '4px 0 14px', borderRadius: 14, border: 0, textAlign: 'left', cursor: 'pointer', background: 'rgba(61, 139, 94, 0.22)', color: '#7fd3a0', fontSize: '0.9375rem', fontWeight: 600, fontFamily: 'inherit' }
+const barStyle = { display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', padding: '12px 16px', margin: '4px 0 14px', borderRadius: 14, background: 'var(--tint)', fontSize: '0.9375rem' }
+const keepBarStyle = { padding: '12px 16px', margin: '4px 0 14px', borderRadius: 14, background: 'var(--warn-bg)', color: 'var(--warn-ink)', fontSize: '0.9375rem' }
+const noticeStyle = { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, width: '100%', padding: '12px 16px', margin: '4px 0 14px', borderRadius: 14, border: 0, textAlign: 'left', cursor: 'pointer', background: 'var(--ok-bg)', color: 'var(--ok-ink)', fontSize: '0.9375rem', fontWeight: 600, fontFamily: 'inherit' }
 
 // Status message box shown on every complaint (plain text, not a button)
 const messageBase = { display: 'flex', gap: 10, alignItems: 'flex-start', padding: '10px 14px', margin: '8px 0', borderRadius: 12, fontSize: '0.9375rem', lineHeight: 1.45 }
-const messageResolved = { ...messageBase, background: 'rgba(61, 139, 94, 0.14)', color: '#7fd3a0' }
-const messagePending = { ...messageBase, background: 'rgba(214, 158, 46, 0.14)', color: '#f0c36a' }
+const messageResolved = { ...messageBase, background: 'var(--ok-bg)', color: 'var(--ok-ink)' }
+const messagePending = { ...messageBase, background: 'var(--warn-bg)', color: 'var(--warn-ink)' }
 
 // Small status icon: green tick = resolved, amber clock = pending (not clickable)
 function StatusIcon({ resolved }) {

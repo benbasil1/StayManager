@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { isSupabaseConfigured, supabase } from '../lib/supabase'
-import { usePrefs, setPref } from '../lib/prefs'
+import { usePrefs, setPref, PALETTES } from '../lib/prefs'
 import QRCode from 'qrcode'
 import { addStaff, getReportCode, loadStaff, removeStaff, resetReportCode, sendFeedback, setPropertyPhones, deleteAccount } from '../lib/api'
 import { posterHtml } from '../lib/poster'
@@ -39,7 +39,7 @@ function CooldownButton({ id, secs = 60, onSend, children }) {
   )
 }
 
-const THEMES = [['light', 'Light'], ['dark', 'Dark'], ['auto', 'Auto']]
+const THEMES = [['light', 'Day'], ['dark', 'Night'], ['auto', 'Auto (follow device)']]
 const SIZES = [['sm', 'Small'], ['md', 'Default'], ['lg', 'Large'], ['xl', 'Extra large']]
 
 function Seg({ value, options, onChange, label }) {
@@ -660,8 +660,17 @@ export default function Settings({ auth }) {
 
       <section className="card set-card">
         <h3>Appearance</h3>
-        <p className="muted">Theme</p>
+        <p className="muted">Mode</p>
         <Seg label="Theme" value={prefs.theme} options={THEMES} onChange={(v) => setPref('theme', v)} />
+        <p className="muted">Colour theme <span>(looks different in Day and Night mode)</span></p>
+        <div className="palette-row" role="group" aria-label="Colour theme">
+          {Object.entries(PALETTES).map(([id, p]) => (
+            <button key={id} type="button" className={'palette-opt' + (prefs.palette === id ? ' active' : '')} aria-pressed={prefs.palette === id} onClick={() => setPref('palette', id)}>
+              <span className="sw" style={{ background: p.swatch }} />
+              {p.name}
+            </button>
+          ))}
+        </div>
         <p className="muted">Text size</p>
         <Seg label="Text size" value={prefs.size} options={SIZES} onChange={(v) => setPref('size', v)} />
         <div className="size-preview">The quick brown fox: Room 204, Bed 2, rent ₹6,500 due on the 5th.</div>

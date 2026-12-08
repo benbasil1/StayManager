@@ -113,6 +113,13 @@ const auth = {
 
   // Changing a password is two steps too: check the current password and email a code,
   // then supply that code plus the new password.
+  // Google / Apple accounts have no password yet: they can set one with just the emailed code.
+  async passwordStatus() {
+    const s = read()
+    if (!s) return { error: new Error('Not signed in') }
+    const { payload, error } = await post('password/status', {}, s.access_token)
+    return { hasPassword: payload ? payload.has_password !== false : true, error: error || null }
+  },
   async startPasswordChange({ current_password }) {
     const s = read()
     if (!s) return { error: new Error('Not signed in') }

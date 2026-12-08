@@ -660,30 +660,40 @@ export async function authRoute({ request, db, env, segments, body }) {
   // ───────────── changing a password: current password, then an emailed code ─────────────
   // Step 1 checks the current password and emails a code. Step 2 needs that code AND the current
   // password again, so a stolen session token on its own can never change the password.
+  // Accounts made with Google / Apple have no password yet. They skip the "current password" part and
+  // prove who they are with the emailed code alone, which sets a first password (so they can also use
+  // email + password to sign in, besides the Google button).
+  if (what === 'password' && sub === 'status') {
+    const user = await getUser(request, env)
+    const u = await rowOf(db, 'SELECT password_hash FROM users WHERE id = ?', [user.id])
+    if (!u) throw new HttpError(401, 'Session expired. Please sign in again.')
+    return { ok: true, has_password: u.password_hash !== NO_PASSWORD }
+  }
+
   if (what === 'password' && sub === 'start') {
     const user = await getUser(request, env)
     const u = await rowOf(db, 'SELECT password_hash FROM users WHERE id = ?', [user.id])
     if (!u) throw new HttpError(401, 'Session expired. Please sign in again.')
-    if (u.password_hash === NO_PASSWORD) {
-      throw new HttpError(400, 'This account signs in with Google or Apple and has no password to change.')
-    }
-    if (typeof body?.current_password !== 'string' || !(await verifyPassword(body.current_password, u.password_hash))) {
-      throw new HttpError(401, 'Current password is incorrect.')
+    if (u.password_hash !== NO_PASSWORD) {
+      if (typeof body?.current_password !== 'string' || !(await verifyPassword(body.current_password, u.password_hash))) {
+        throw new HttpError(401, 'Current password is incorrect.')
+      }
     }
     if (!mailReady(env)) throw new HttpError(503, 'Email is not set up on the server, so we cannot send your verification code.')
-    await issueCode(db, env, user.email, 'password', null, 'Use this code to confirm your new StayManager password.')
-    return { ok: true, email: user.email }
+    await issueCode(db, env, user.email, 'password', null, u.password_hash === NO_PASSWORD ? 'Use this code to set a password for your StayManager account.' : 'Use this code to confirm your new StayManager password.')
+    return { ok: true, email: user.email, has_password: u.password_hash !== NO_PASSWORD }
   }
 
   if (what === 'password' && sub === 'verify') {
     const user = await getUser(request, env)
     const u = await rowOf(db, 'SELECT password_hash FROM users WHERE id = ?', [user.id])
     if (!u) throw new HttpError(401, 'Session expired. Please sign in again.')
-    if (typeof body?.current_password !== 'string' || !(await verifyPassword(body.current_password, u.password_hash))) {
+    const noPassword = u.password_hash === NO_PASSWORD
+    if (!noPassword && (typeof body?.current_password !== 'string' || !(await verifyPassword(body.current_password, u.password_hash)))) {
       throw new HttpError(401, 'Current password is incorrect.')
     }
     checkPassword(body?.new_password)
-    if (body.new_password === body.current_password) throw new HttpError(400, 'Choose a password different from the current one.')
+    if (!noPassword && body.new_password === body.current_password) throw new HttpError(400, 'Choose a password different from the current one.')
     await checkCode(db, user.email, 'password', body?.code)
     await db.batch(
       [

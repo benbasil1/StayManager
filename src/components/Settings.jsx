@@ -98,11 +98,18 @@ function PasswordForm({ auth }) {
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState({ type: '', text: '' })
+  // Google / Apple accounts have no password yet, so there is no "current password" to ask for.
+  const [hasPassword, setHasPassword] = useState(true)
+  useEffect(() => {
+    let live = true
+    auth.passwordStatus?.().then((r) => { if (live && !r.error) setHasPassword(r.hasPassword) })
+    return () => { live = false }
+  }, [auth])
 
   async function start(e) {
     e.preventDefault()
     setMsg({ type: '', text: '' })
-    if (!current) return setMsg({ type: 'err', text: 'Enter your current password.' })
+    if (hasPassword && !current) return setMsg({ type: 'err', text: 'Enter your current password.' })
     setBusy(true)
     try {
       const { error } = await auth.startPasswordChange({ current_password: current })
@@ -121,13 +128,14 @@ function PasswordForm({ auth }) {
     setMsg({ type: '', text: '' })
     if (next.length < 8) return setMsg({ type: 'err', text: 'New password must be at least 8 characters.' })
     if (next !== again) return setMsg({ type: 'err', text: 'The two new passwords do not match.' })
-    if (next === current) return setMsg({ type: 'err', text: 'Choose a password different from the current one.' })
+    if (hasPassword && next === current) return setMsg({ type: 'err', text: 'Choose a password different from the current one.' })
     if (!/^\d{6}$/.test(code)) return setMsg({ type: 'err', text: 'Enter the 6-digit code from the email.' })
     setBusy(true)
     try {
       const { error } = await auth.finishPasswordChange({ current_password: current, new_password: next, code })
       if (error) throw error
       setCurrent(''); setNext(''); setAgain(''); setCode('')
+      setHasPassword(true)
       setStep('done')
       setMsg({ type: 'ok', text: 'Password updated.' })
     } catch (err) {
@@ -141,7 +149,8 @@ function PasswordForm({ auth }) {
     <form className="login-form" style={{ marginTop: 0 }} onSubmit={step === 'code' ? finish : start}>
       {step === 'check' ? (
         <>
-          <label>Current password<input type="password" required value={current} onChange={(e) => setCurrent(e.target.value)} autoComplete="current-password" /></label>
+          {!hasPassword && <p className="muted" style={{ margin: 0 }}>You signed in with Google, so you have no password yet. We will email a code to confirm it is you, then you can set one and also sign in with your email and password.</p>}
+          {hasPassword && <label>Current password<input type="password" required value={current} onChange={(e) => setCurrent(e.target.value)} autoComplete="current-password" /></label>}
           {msg.text && <div className={'notice ' + msg.type} style={{ marginBottom: 0 }}>{msg.text}</div>}
           <button className="btn primary" disabled={busy}>{busy ? 'Sending…' : 'Send code to my email'}</button>
         </>
@@ -656,7 +665,7 @@ export default function Settings({ auth }) {
       </section>
 
       <section className="card set-card">
-        <h3>Change password</h3>
+        <h3>Change / set password</h3>
         {isSupabaseConfigured ? <PasswordForm auth={auth} /> : <p className="muted">Demo mode has no password. Connect Supabase to use this.</p>}
       </section>
 

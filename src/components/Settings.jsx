@@ -90,7 +90,9 @@ function NameForm({ auth }) {
 
 // Two-step change password: the server emails a code first, then you supply that code
 // with your current password and the new one.
-function PasswordForm({ auth }) {
+function PasswordForm() {
+  // The useAuth() hook has no two-step methods, so talk to the login client directly.
+  const auth = supabase.auth
   const [step, setStep] = useState('check') // 'check' | 'code' | 'done'
   const [current, setCurrent] = useState('')
   const [next, setNext] = useState('')
@@ -104,7 +106,7 @@ function PasswordForm({ auth }) {
     let live = true
     auth.passwordStatus?.().then((r) => { if (live && !r.error) setHasPassword(r.hasPassword) })
     return () => { live = false }
-  }, [auth])
+  }, [])
 
   async function start(e) {
     e.preventDefault()
@@ -666,7 +668,7 @@ export default function Settings({ auth }) {
 
       <section className="card set-card">
         <h3>Change / set password</h3>
-        {isSupabaseConfigured ? <PasswordForm auth={auth} /> : <p className="muted">Demo mode has no password. Connect Supabase to use this.</p>}
+        {isSupabaseConfigured ? <PasswordForm /> : <p className="muted">Demo mode has no password. Connect Supabase to use this.</p>}
       </section>
 
       <section className="card set-card">

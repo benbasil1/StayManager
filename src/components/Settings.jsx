@@ -109,7 +109,7 @@ function PasswordForm() {
   }, [])
 
   async function start(e) {
-    e.preventDefault()
+    e?.preventDefault?.()
     setMsg({ type: '', text: '' })
     if (hasPassword && !current) return setMsg({ type: 'err', text: 'Enter your current password.' })
     setBusy(true)
@@ -117,7 +117,7 @@ function PasswordForm() {
       const { error } = await auth.startPasswordChange({ current_password: current })
       if (error) throw error
       setStep('code')
-      setMsg({ type: 'ok', text: 'A code has been emailed to your account. Enter it below.' })
+      setMsg({ type: 'ok', text: 'A new code has been emailed to your account. Only the latest code works, so use the newest email.' })
     } catch (err) {
       setMsg({ type: 'err', text: err.message || 'Could not send the code.' })
     } finally {
@@ -165,7 +165,8 @@ function PasswordForm() {
           <label>Confirm new password<input type="password" required minLength={8} value={again} onChange={(e) => setAgain(e.target.value)} autoComplete="new-password" /></label>
           {msg.text && <div className={'notice ' + msg.type} style={{ marginBottom: 0 }}>{msg.text}</div>}
           <button className="btn primary" disabled={busy}>{busy ? 'Saving…' : 'Change password'}</button>
-          <button type="button" className="link" onClick={() => setStep('check')}>Cancel</button>
+          <button type="button" className="link" disabled={busy} onClick={() => { setCode(''); start() }}>Send a new code</button>
+          <button type="button" className="link" onClick={() => { setStep('check'); setMsg({ type: '', text: '' }) }}>Cancel</button>
         </>
       )}
     </form>
